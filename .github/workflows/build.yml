@@ -1,45 +1,29 @@
-name: Build Zaka Tweak Ubuntu
+name: Build Zaka Tweak
 on: [push, workflow_dispatch]
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Dependencies
+      - name: Cleanup Theos Directories
         run: |
-          sudo apt-get update
-          sudo apt-get install -y make git curl wget unzip xz-utils libssl-dev libxml2-dev libbz2-dev liblzma-dev fakeroot dpkg
-          curl -L https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64 -o /usr/local/bin/ldid
-          chmod +x /usr/local/bin/ldid
+          rm -rf theos/sdks
+          rm -rf theos/toolchain
+          mkdir -p theos/sdks
+          mkdir -p theos/toolchain
 
-      - name: Setup Theos Manually
-        run: |
-          export THEOS=$GITHUB_WORKSPACE/theos
-          mkdir -p $THEOS
-          
-          # Tải Theos
-          git clone --depth 1 https://github.com/theos/theos.git $THEOS
-          
-          # Tải SDKs bằng file nén
-          curl -L https://github.com/theos/sdks/archive/refs/heads/master.zip -o sdks.zip
-          unzip -q sdks.zip -d /tmp
-          rm -rf $THEOS/sdks
-          mv /tmp/sdks-master $THEOS/sdks
-          
-          # Tải Toolchain với wget (có tự động thử lại 5 lần nếu rớt mạng)
-          mkdir -p $THEOS/toolchain/linux/iphone
-          wget --tries=5 --retry-connrefused --waitretry=3 -q https://github.com/theos/toolchain/releases/download/linux-20240224/swift-5.8-ubuntu22.04.tar.xz -O toolchain.tar.xz
-          tar -xf toolchain.tar.xz -C $THEOS/toolchain/linux/iphone --strip-components=1
-          rm toolchain.tar.xz
-          
-          echo "THEOS=$THEOS" >> $GITHUB_ENV
-          echo "$THEOS/bin" >> $GITHUB_PATH
+      - name: Install Theos
+        uses: Randomblock1/theos-action@v1
+        with:
+          theos-dir: 'theos'
 
       - name: Build Tweak
         run: |
+          export THEOS=$GITHUB_WORKSPACE/theos
+          export PATH=$THEOS/bin:$PATH
           make clean
           make package DEBUG=0 FINALPACKAGE=1
 
