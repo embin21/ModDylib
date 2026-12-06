@@ -15,8 +15,10 @@ jobs:
           curl -L https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64 -o /usr/local/bin/ldid
           chmod +x /usr/local/bin/ldid
 
-      - name: Create Theos SDKS Directory
-        run: mkdir -p theos/sdks
+      - name: Create Theos Directories
+        run: |
+          mkdir -p theos/sdks
+          mkdir -p theos/toolchain
 
       - name: Setup Theos Automatically
         uses: Randomblock1/theos-action@v1
