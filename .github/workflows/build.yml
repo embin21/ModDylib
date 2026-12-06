@@ -11,29 +11,30 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y make git curl unzip xz-utils libssl-dev libxml2-dev libbz2-dev liblzma-dev fakeroot dpkg
-          curl -L https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64 -o /usr/local/bin/ldid
-          chmod +x /usr/local/bin/ldid
+          sudo apt-get install -y make git curl wget unzip xz-utils libssl-dev libxml2-dev libbz2-dev liblzma-dev fakeroot dpkg
 
-      - name: Setup Theos Manually
+      - name: Download ldid
         run: |
-          export THEOS=$GITHUB_WORKSPACE/theos
-          rm -rf $THEOS
-          mkdir -p $THEOS
-          
-          # Tải Theos
+          curl -L https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64 -o ldid
+          chmod +x ldid
+          sudo mv ldid /usr/local/bin/
+
+      - name: Setup Theos
+        run: |
+          export THEOS=$HOME/theos
+          # Tải Theos về
           git clone --recursive https://github.com/theos/theos.git $THEOS
           
-          # Tải SDKs
+          # Dọn dẹp thư mục sdks và tải lại
           rm -rf $THEOS/sdks
           git clone --depth 1 https://github.com/theos/sdks.git $THEOS/sdks
-          
-          # Tải Toolchain (Đã cập nhật link mới nhất)
-          mkdir -p $THEOS/toolchain
-          curl -L https://github.com/theos/toolchain/releases/download/linux-20231101/swift-5.8-ubuntu22.04.tar.xz -o swift.tar.xz
-          tar -xf swift.tar.xz -C $THEOS/toolchain
-          rm swift.tar.xz
-          
+
+          # Tải Toolchain (Trình biên dịch chuẩn của Theos)
+          mkdir -p $THEOS/toolchain/linux/iphone
+          wget -q https://github.com/theos/toolchain/releases/download/linux-20221113/toolchain_linux_x86_64.tar.xz -O toolchain.tar.xz
+          tar -xf toolchain.tar.xz -C $THEOS/toolchain/linux/iphone --strip-components=1
+          rm toolchain.tar.xz
+
           echo "THEOS=$THEOS" >> $GITHUB_ENV
           echo "$THEOS/bin" >> $GITHUB_PATH
 
