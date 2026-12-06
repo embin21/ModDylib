@@ -8,14 +8,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Theos
-        uses: Randomblock1/theos-action@v1
-        with:
-          theos-dir: 'theos'
-
-      - name: Build
+      - name: Install Dependencies
         run: |
-          export THEOS=$GITHUB_WORKSPACE/theos
+          brew install ldid dpkg
+
+      - name: Setup Theos Manually
+        run: |
+          export THEOS=$HOME/theos
+          git clone --recursive https://github.com/theos/theos.git $THEOS
+          mkdir -p $THEOS/sdks
+          git clone --depth 1 https://github.com/theos/sdks.git $THEOS/sdks
+
+      - name: Build Tweak
+        run: |
+          export THEOS=$HOME/theos
           export PATH=$THEOS/bin:$PATH
           make clean
           make package DEBUG=0 FINALPACKAGE=1
@@ -26,7 +32,7 @@ jobs:
           dpkg-deb -x packages/*.deb extracted/ || true
           find extracted -name "*.dylib" -exec cp {} . \;
 
-      - name: Upload
+      - name: Upload Dylib
         uses: actions/upload-artifact@v4
         with:
           name: ZakaTweak-Dylib
