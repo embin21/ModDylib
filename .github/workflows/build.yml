@@ -1,38 +1,33 @@
-name: Validate Theos project
-
-on:
-  workflow_dispatch:
-  push:
-    paths:
-      - 'Makefile'
-      - 'Tweak.xm'
-      - 'src/**'
-      - '.github/workflows/build.yml'
+name: Build Zaka Tweak
+on: [push, workflow_dispatch]
 
 jobs:
-  validate:
-    name: Validate project files
-    runs-on: ubuntu-latest
+  build:
+    runs-on: macos-latest
     steps:
-      - name: Check out repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify required source files
-        shell: bash
-        run: |
-          set -euo pipefail
-          for file in Makefile Tweak.xm src/ZakaCore.c src/ZakaCore.h src/ZakaMenuVars.h; do
-            if [[ ! -s "$file" ]]; then
-              echo "Missing or empty required file: $file" >&2
-              exit 1
-            fi
-            echo "OK: $file"
-          done
+      - name: Install Theos
+        uses: Randomblock1/theos-action@v1
+        with:
+          theos-dir: 'theos'
 
-      - name: Check Makefile configuration
-        shell: bash
+      - name: Build
         run: |
-          set -euo pipefail
-          grep -q 'common.mk' Makefile
-          grep -q 'tweak.mk' Makefile
-          echo "Theos Makefile structure looks present."
+          export THEOS=$GITHUB_WORKSPACE/theos
+          export PATH=$THEOS/bin:$PATH
+          make clean
+          make package DEBUG=0 FINALPACKAGE=1
+
+      - name: Extract Dylib
+        run: |
+          mkdir -p extracted
+          dpkg-deb -x packages/*.deb extracted/ || true
+          find extracted -name "*.dylib" -exec cp {} . \;
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZakaTweak-Dylib
+          path: "*.dylib"
