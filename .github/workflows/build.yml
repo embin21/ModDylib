@@ -29,9 +29,9 @@ jobs:
           rm -rf $THEOS/sdks
           mv /tmp/sdks-master $THEOS/sdks
           
-          # Tải Toolchain (Đã dùng link chuẩn xác mới nhất)
+          # Tải Toolchain với wget (có tự động thử lại 5 lần nếu rớt mạng)
           mkdir -p $THEOS/toolchain/linux/iphone
-          wget -q https://github.com/theos/toolchain/releases/download/linux-20240224/swift-5.8-ubuntu22.04.tar.xz -O toolchain.tar.xz
+          wget --tries=5 --retry-connrefused --waitretry=3 -q https://github.com/theos/toolchain/releases/download/linux-20240224/swift-5.8-ubuntu22.04.tar.xz -O toolchain.tar.xz
           tar -xf toolchain.tar.xz -C $THEOS/toolchain/linux/iphone --strip-components=1
           rm toolchain.tar.xz
           
