@@ -15,24 +15,20 @@ jobs:
           curl -L https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64 -o /usr/local/bin/ldid
           chmod +x /usr/local/bin/ldid
 
-      - name: Setup Theos
+      - name: Cleanup Theos Dir
         run: |
-          export THEOS=$HOME/theos
-          git clone --recursive https://github.com/theos/theos.git $THEOS
-          rm -rf $THEOS/sdks
-          git clone --depth 1 https://github.com/theos/sdks.git $THEOS/sdks
-          
-          # Dùng curl thay cho wget để tải toolchain
-          mkdir -p $THEOS/toolchain/linux/iphone
-          curl -L https://github.com/theos/toolchain/releases/download/linux-20221113/toolchain_linux_x86_64.tar.xz -o toolchain.tar.xz
-          tar -xf toolchain.tar.xz -C $THEOS/toolchain/linux/iphone --strip-components=1
-          rm toolchain.tar.xz
-          
-          echo "THEOS=$HOME/theos" >> $GITHUB_ENV
-          echo "$HOME/theos/bin" >> $GITHUB_PATH
+          rm -rf theos/sdks
+          mkdir -p theos/sdks
+
+      - name: Setup Theos Automatically
+        uses: Randomblock1/theos-action@v1
+        with:
+          theos-dir: 'theos'
 
       - name: Build Tweak
         run: |
+          export THEOS=$GITHUB_WORKSPACE/theos
+          export PATH=$THEOS/bin:$PATH
           make clean
           make package DEBUG=0 FINALPACKAGE=1
 
