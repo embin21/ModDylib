@@ -112,7 +112,7 @@ static UIButton      *g_mulBtn = nil;
     return s;
 }
 
-- - (UIWindow *)findWindow {
+- (UIWindow *)findWindow {
     for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) {
         if ([sc isKindOfClass:[UIWindowScene class]]) {
             UIWindowScene *ws = (UIWindowScene *)sc;
