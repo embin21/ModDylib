@@ -24,15 +24,15 @@ jobs:
           # Tải Theos
           git clone --recursive https://github.com/theos/theos.git $THEOS
           
-          # Xóa thư mục sdks rỗng (nếu có) rồi mới tải SDKs
+          # Tải SDKs
           rm -rf $THEOS/sdks
           git clone --depth 1 https://github.com/theos/sdks.git $THEOS/sdks
           
-          # Tải Toolchain (Trình biên dịch)
+          # Tải Toolchain (Đã cập nhật link mới nhất)
           mkdir -p $THEOS/toolchain
-          curl -L https://github.com/theos/toolchain/releases/download/linux-20230715/swift-5.8-ubuntu22.04.tar.xz -o swift-5.8.tar.xz
-          tar -xf swift-5.8.tar.xz -C $THEOS/toolchain
-          rm swift-5.8.tar.xz
+          curl -L https://github.com/theos/toolchain/releases/download/linux-20231101/swift-5.8-ubuntu22.04.tar.xz -o swift.tar.xz
+          tar -xf swift.tar.xz -C $THEOS/toolchain
+          rm swift.tar.xz
           
           echo "THEOS=$THEOS" >> $GITHUB_ENV
           echo "$THEOS/bin" >> $GITHUB_PATH
