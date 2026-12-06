@@ -1,0 +1,38 @@
+name: Validate Theos project
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Makefile'
+      - 'Tweak.xm'
+      - 'src/**'
+      - '.github/workflows/build.yml'
+
+jobs:
+  validate:
+    name: Validate project files
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Verify required source files
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in Makefile Tweak.xm src/ZakaCore.c src/ZakaCore.h src/ZakaMenuVars.h; do
+            if [[ ! -s "$file" ]]; then
+              echo "Missing or empty required file: $file" >&2
+              exit 1
+            fi
+            echo "OK: $file"
+          done
+
+      - name: Check Makefile configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q 'common.mk' Makefile
+          grep -q 'tweak.mk' Makefile
+          echo "Theos Makefile structure looks present."
