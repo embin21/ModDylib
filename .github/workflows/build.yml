@@ -11,26 +11,27 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y make git curl wget unzip xz-utils libssl-dev libxml2-dev libbz2-dev liblzma-dev fakeroot dpkg
+          sudo apt-get install -y make git curl unzip xz-utils libssl-dev libxml2-dev libbz2-dev liblzma-dev fakeroot dpkg
           curl -L https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64 -o /usr/local/bin/ldid
           chmod +x /usr/local/bin/ldid
 
       - name: Setup Theos Manually
         run: |
           export THEOS=$GITHUB_WORKSPACE/theos
-          rm -rf $THEOS
           mkdir -p $THEOS
           
-          # Tải Theos
-          git clone --recursive https://github.com/theos/theos.git $THEOS
+          # Tải Theos (không dùng --recursive để tránh lỗi submodule)
+          git clone --depth 1 https://github.com/theos/theos.git $THEOS
           
-          # Tải SDKs
+          # Tải SDKs bằng file nén (tránh lỗi rate limit của git)
+          curl -L https://github.com/theos/sdks/archive/refs/heads/master.zip -o sdks.zip
+          unzip -q sdks.zip -d /tmp
           rm -rf $THEOS/sdks
-          git clone --depth 1 https://github.com/theos/sdks.git $THEOS/sdks
+          mv /tmp/sdks-master $THEOS/sdks
           
-          # Tải Toolchain (Trình biên dịch)
+          # Tải Toolchain (Trình biên dịch cho Ubuntu 22.04)
           mkdir -p $THEOS/toolchain/linux/iphone
-          wget -q https://github.com/theos/toolchain/releases/download/linux-20221113/toolchain_linux_x86_64.tar.xz -O toolchain.tar.xz
+          curl -L https://github.com/theos/toolchain/releases/download/linux-20231101/swift-5.8-ubuntu22.04.tar.xz -o toolchain.tar.xz
           tar -xf toolchain.tar.xz -C $THEOS/toolchain/linux/iphone --strip-components=1
           rm toolchain.tar.xz
           
