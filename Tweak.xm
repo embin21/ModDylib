@@ -262,30 +262,24 @@ static UIButton      *g_mulBtn = nil;
 // ─────────────────────────────────────────────────────────────
 %ctor {
     @autoreleasepool {
-        ZakaLog(@"[v1] loaded. base UnityFramework = 0x%lx", ZakaUnityBase());
+        ZakaLog(@"[v1] loaded. Waiting for Unity...");
+        
+        // Trì hoãn 5 giây để chờ Unity load xong
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            ZakaLog(@"[v1] Base Unity now: 0x%lx", ZakaUnityBase());
+            
+            // Hook anti-debug
+            void *pt = dlsym(RTLD_DEFAULT, "ptrace");
+            if (pt) MSHookFunction(pt, (void *)hk_ptrace, (void **)&orig_ptrace);
 
-        // 1) anti-debug
-        void *pt = dlsym(RTLD_DEFAULT, "ptrace");
-        if (pt) MSHookFunction(pt, (void *)hk_ptrace, (void **)&orig_ptrace);
+            // Bắt đầu hook game
+            ZakaCoreStart();
 
-        // 2) hook gameplay (tự retry nền cho tới khi il2cpp xong)
-        ZakaCoreStart();
-
-#if ZAKA_USE_RVA
-        // 3) chế độ offset cứng — base lấy từ UnityFramework, KHÔNG phải image 0
-        // void *fn = ZakaRva(0x123456);
-        // if (fn) MSHookFunction(fn, (void *)hk_rva0, (void **)&orig_rva0);
-#endif
-
-#if ZAKA_BUILTIN_MENU
-        // 3) menu: chờ app vẽ xong rồi mới gắn, có watchdog
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)),
-                       dispatch_get_main_queue(), ^{
+            // Bật Menu
             [[ZakaMenuController shared] attach];
-            [NSTimer scheduledTimerWithTimeInterval:2.0 repeats:YES block:^(NSTimer *t) {
+            [NSTimer scheduledTimerWithTimeInterval(2.0 repeats:YES block:^(NSTimer *t) {
                 [[ZakaMenuController shared] attach];
             }];
         });
-#endif
     }
 }
