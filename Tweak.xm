@@ -275,11 +275,8 @@ static UIButton      *g_mulBtn = nil;
             // Bắt đầu hook game
             ZakaCoreStart();
 
-            // Bật Menu
+            // Gắn Menu
             [[ZakaMenuController shared] attach];
-            [NSTimer scheduledTimerWithTimeInterval(2.0 repeats:YES block:^(NSTimer *t) {
-                [[ZakaMenuController shared] attach];
-            }];
         });
     }
 }
