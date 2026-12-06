@@ -18,12 +18,14 @@ jobs:
       - name: Setup Theos Manually
         run: |
           export THEOS=$GITHUB_WORKSPACE/theos
+          rm -rf $THEOS
           mkdir -p $THEOS
           
           # Tải Theos
           git clone --recursive https://github.com/theos/theos.git $THEOS
           
-          # Tải SDKs
+          # Xóa thư mục sdks rỗng (nếu có) rồi mới tải SDKs
+          rm -rf $THEOS/sdks
           git clone --depth 1 https://github.com/theos/sdks.git $THEOS/sdks
           
           # Tải Toolchain (Trình biên dịch)
