@@ -119,7 +119,7 @@ static UIButton      *g_mulBtn = nil;
         for (UIWindow *w in ws.windows) if (w.isKeyWindow) return w;
         if (ws.windows.count) return ws.windows.firstObject;
     }
-    return UIApplication.sharedApplication.windows.firstObject;
+    return nil;
 }
 
 - (void)attach {
