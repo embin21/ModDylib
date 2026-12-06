@@ -14,9 +14,10 @@
 #import <substrate.h>
 #import <dlfcn.h>
 #import <sys/sysctl.h>
-#import <sys/ptrace.h>
+// #import <sys/ptrace.h>
 
 #include "src/ZakaCore.h"
+#define PT_DENY_ATTACH 31
 
 // ─────────────────────────────────────────────────────────────
 //  CẤU HÌNH
