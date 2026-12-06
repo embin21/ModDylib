@@ -11,7 +11,10 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y make git curl unzip libssl-dev libxml2-dev libbz2-dev liblzma-dev ldid fakeroot dpkg
+          sudo apt-get install -y make git curl unzip xz-utils libssl-dev libxml2-dev libbz2-dev liblzma-dev fakeroot dpkg
+          # Tải ldid trực tiếp thay vì qua apt-get
+          curl -L https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64 -o /usr/local/bin/ldid
+          chmod +x /usr/local/bin/ldid
 
       - name: Setup Theos Automatically
         uses: Randomblock1/theos-action@v1
