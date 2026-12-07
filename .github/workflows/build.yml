@@ -1,5 +1,11 @@
 name: Build Zaka Tweak Ubuntu
-on: [push, workflow_dispatch]
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -9,49 +15,85 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install Dependencies
+        shell: bash
         run: |
+          set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y make git curl wget unzip xz-utils libssl-dev libxml2-dev libbz2-dev liblzma-dev fakeroot dpkg
-          curl -L https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64 -o /usr/local/bin/ldid
-          chmod +x /usr/local/bin/ldid
+          sudo apt-get install -y \
+            build-essential make git curl wget unzip zip xz-utils \
+            libssl-dev libxml2-dev libbz2-dev liblzma-dev libtinfo6 \
+            fakeroot dpkg perl rsync
+          
+          sudo curl -fL --retry 5 --retry-all-errors \
+            https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64 \
+            -o /usr/local/bin/ldid
+          sudo chmod +x /usr/local/bin/ldid
+          /usr/local/bin/ldid -h >/dev/null 2>&1 || true
 
-      - name: Setup Theos Manually
+      - name: Install Theos and iOS SDK
+        shell: bash
+        env:
+          CI: "true"
         run: |
-          export THEOS=$GITHUB_WORKSPACE/theos
-          rm -rf $THEOS
-          mkdir -p $THEOS
-          
-          # Tải Theos
-          git clone --depth 1 https://github.com/theos/theos.git $THEOS
-          
-          # Tải SDKs bằng file ZIP
-          curl -L https://github.com/theos/sdks/archive/refs/heads/master.zip -o sdks.zip
-          unzip -q sdks.zip -d /tmp
-          mv /tmp/sdks-master $THEOS/sdks
-          rm sdks.zip
-          
-          # Tải Toolchain bằng curl (có tự động thử lại 5 lần)
-          mkdir -p $THEOS/toolchain/linux/iphone
-          curl -L --retry 5 https://github.com/theos/toolchain/releases/download/linux-20240224/swift-5.8-ubuntu22.04.tar.xz -o toolchain.tar.xz
-          tar -xf toolchain.tar.xz -C $THEOS/toolchain/linux/iphone --strip-components=1
-          rm toolchain.tar.xz
-          
-          echo "THEOS=$THEOS" >> $GITHUB_ENV
-          echo "$THEOS/bin" >> $GITHUB_PATH
+          set -euo pipefail
+
+          export THEOS="$GITHUB_WORKSPACE/theos"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          echo "$THEOS/bin" >> "$GITHUB_PATH"
+
+          # Use Theos' maintained Linux installer. It selects the supported
+          # Linux toolchain and installs the SDK; avoids the obsolete 20240224 URL.
+          curl -fsSL --retry 5 --retry-all-errors \
+            https://raw.githubusercontent.com/theos/theos/master/bin/install-theos \
+            -o /tmp/install-theos
+          bash /tmp/install-theos
+
+          test -x "$THEOS/bin/nic.pl"
+          test -x "$THEOS/toolchain/linux/iphone/bin/clang"
+          test -d "$THEOS/sdks"
+          find "$THEOS/sdks" -maxdepth 1 -type d -name '*.sdk' -print -quit | grep -q .
+          echo "Theos, Linux toolchain, and iOS SDK are ready."
 
       - name: Build Tweak
+        shell: bash
         run: |
+          set -euo pipefail
           make clean
           make package DEBUG=0 FINALPACKAGE=1
 
       - name: Extract Dylib
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p extracted
-          dpkg-deb -x packages/*.deb extracted/ || true
-          find extracted -name "*.dylib" -exec cp {} . \;
+          shopt -s nullglob
+          debs=(packages/*.deb)
 
-      - name: Upload Dylib
+          if [ ${#debs[@]} -eq 0 ]; then
+            echo "::error::No .deb package was produced by the build."
+            exit 1
+          fi
+
+          for package in "${debs[@]}"; do
+            dpkg-deb -x "$package" extracted
+          done
+
+          mapfile -t dylibs < <(find extracted -type f -name '*.dylib')
+          if [ ${#dylibs[@]} -eq 0 ]; then
+            echo "::error::The package was built, but no .dylib was found inside it."
+            exit 1
+          fi
+
+          mkdir -p artifacts
+          for dylib in "${dylibs[@]}"; do
+            cp "$dylib" artifacts/
+          done
+          cp "${debs[@]}" artifacts/
+
+      - name: Upload Dylib and Debian Package
         uses: actions/upload-artifact@v4
         with:
-          name: ZakaTweak-Dylib
-          path: "*.dylib"
+          name: ZakaTweak-Build
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 14
