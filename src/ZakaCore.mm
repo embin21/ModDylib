@@ -167,13 +167,14 @@ static void InstallHooks(void) {
         total += n;
     }
 
+    // 2. Speed & Attack Speed (Tạm thời vô hiệu hóa để tránh crash)
     unsigned long base = ZakaUnityBase();
     if (base != 0) {
-        MSHookFunction((void *)(base + 0x2068A78), (void *)hook_HeroSpeed, (void **)&orig_HeroSpeed);
-        MSHookFunction((void *)(base + 0x2165020), (void *)hook_QuaiSpeed, (void **)&orig_QuaiSpeed);
-        MSHookFunction((void *)(base + 0x2046C30), (void *)hook_CapNhatTocDo, (void **)&orig_CapNhatTocDo);
-        MSHookFunction((void *)(base + 0x2068884), (void *)hook_AttackSpeed, (void **)&orig_AttackSpeed);
-        total += 4;
+        // MSHookFunction((void *)(base + 0x2068A78), (void *)hook_HeroSpeed, (void **)&orig_HeroSpeed);
+        // MSHookFunction((void *)(base + 0x2165020), (void *)hook_QuaiSpeed, (void **)&orig_QuaiSpeed);
+        // MSHookFunction((void *)(base + 0x2046C30), (void *)hook_CapNhatTocDo, (void **)&orig_CapNhatTocDo);
+        // MSHookFunction((void *)(base + 0x2068884), (void *)hook_AttackSpeed, (void **)&orig_AttackSpeed);
+        total += 0; 
     }
 
     g_hooked = total;
