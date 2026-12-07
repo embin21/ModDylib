@@ -1,237 +1,203 @@
-#import <Foundation/Foundation.h>
-#import <UIKit/UIKit.h>
-#import <objc/runtime.h>
-#import <stdarg.h>
-#import <substrate.h>
-#import <dlfcn.h>
-#import <sys/sysctl.h>
+#include "ZakaCore.h"
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <pthread.h>
+#include <unistd.h>
+#include <dlfcn.h>
+#include <mach-o/dyld.h>
+#include <mach-o/loader.h>
 
-#include "src/ZakaCore.h"
+extern void MSHookFunction(void *symbol, void *replace, void **result);
 
-#define ZAKA_BUILTIN_MENU   1
-#define ZAKA_MENU_TITLE     @"EMPTY"
-#define ZAKA_MENU_CRE       @"Cre : Telegram @ipkill_21"
+bool  g_GodMode = false;
+bool  g_DamageHack = false;
+bool  g_InstantKill = false;
+bool  g_SpeedHack = false;
+bool  g_AttackSpeedHack = false;
+bool  g_BypassAntiDebug = true;
+float g_DamageMul = 10.0f;
 
-// --- ANTI-DEBUG ---
-static int (*orig_ptrace)(int, int, void*, int);
-static int hk_ptrace(int req, int pid, void* addr, int data) {
-    if (!orig_ptrace) return 0;
-    if (g_BypassAntiDebug && req == 31) return 0; // 31 = PT_DENY_ATTACH
-    return orig_ptrace(req, pid, addr, data);
+static int   g_hooked = 0;
+static char  g_err[256] = "chua chay";
+const char *ZakaLastError(void) { return g_err; }
+int ZakaHookCount(void) { return g_hooked; }
+
+typedef struct Il2CppDomain   Il2CppDomain;
+typedef struct Il2CppAssembly Il2CppAssembly;
+typedef struct Il2CppImage    Il2CppImage;
+typedef struct Il2CppClass    Il2CppClass;
+typedef struct MethodInfo     MethodInfo;
+
+static Il2CppDomain  *(*p_domain_get)(void);
+static const Il2CppAssembly **(*p_domain_get_assemblies)(const Il2CppDomain *, size_t *);
+static const Il2CppImage *(*p_assembly_get_image)(const Il2CppAssembly *);
+static Il2CppClass *(*p_class_from_name)(const Il2CppImage *, const char *, const char *);
+static const MethodInfo *(*p_class_get_methods)(Il2CppClass *, void **);
+static const char *(*p_method_get_name)(const MethodInfo *);
+static unsigned int (*p_method_get_param_count)(const MethodInfo *);
+
+static int ResolveApi(void) {
+    p_domain_get           = (Il2CppDomain *(*)(void))dlsym(RTLD_DEFAULT, "il2cpp_domain_get");
+    p_domain_get_assemblies= (const Il2CppAssembly **(*)(const Il2CppDomain *, size_t *))dlsym(RTLD_DEFAULT, "il2cpp_domain_get_assemblies");
+    p_assembly_get_image   = (const Il2CppImage *(*)(const Il2CppAssembly *))dlsym(RTLD_DEFAULT, "il2cpp_assembly_get_image");
+    p_class_from_name      = (Il2CppClass *(*)(const Il2CppImage *, const char *, const char *))dlsym(RTLD_DEFAULT, "il2cpp_class_from_name");
+    p_class_get_methods    = (const MethodInfo *(*)(Il2CppClass *, void **))dlsym(RTLD_DEFAULT, "il2cpp_class_get_methods");
+    p_method_get_name      = (const char *(*)(const MethodInfo *))dlsym(RTLD_DEFAULT, "il2cpp_method_get_name");
+    p_method_get_param_count = (unsigned int (*)(const MethodInfo *))dlsym(RTLD_DEFAULT, "il2cpp_method_get_param_count");
+    return (p_domain_get && p_domain_get_assemblies && p_class_from_name && p_class_get_methods) ? 1 : 0;
 }
 
-// --- LOG ---
-static void ZakaLog(NSString *fmt, ...) {
-    va_list ap; va_start(ap, fmt);
-    NSString *msg = [[NSString alloc] initWithFormat:fmt arguments:ap];
-    va_end(ap);
-    NSLog(@"[Zaka] %@", msg);
-    NSString *dir = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
-    NSString *path = [dir stringByAppendingPathComponent:@"zaka.log"];
-    NSString *line = [msg stringByAppendingString:@"\n"];
-    NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:path];
-    if (!fh) [line writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
-    else { [fh seekToEndOfFile]; [fh writeData:[line dataUsingEncoding:NSUTF8StringEncoding]]; [fh closeFile]; }
-}
-
-// --- MENU ---
-#if ZAKA_BUILTIN_MENU
-
-static UIWindow      *g_win   = nil;
-static UIView        *g_panel = nil;
-static UIButton      *g_fab   = nil;
-static UISwitch      *g_swGod = nil, *g_swDmg = nil, *g_swKill = nil, *g_swDbg = nil;
-static UILabel       *g_lblState = nil;
-static UIButton      *g_mulBtn = nil;
-
-@interface ZakaMenuController : NSObject
-+ (instancetype)shared;
-- (void)attach;
-- (void)togglePanel;
-- (void)syncSwitches;
-@end
-
-@interface ZakaMenuController ()
-- (UIWindow *)findWindow;
-- (void)onPan:(UIPanGestureRecognizer *)g;
-- (UISwitch *)sw:(CGFloat)y on:(BOOL)on tag:(NSInteger)tag;
-- (UILabel *)row:(NSString *)txt y:(CGFloat)y;
-- (void)buildPanel;
-- (void)onSwitch:(UISwitch *)s;
-- (void)onMul:(UIButton *)b;
-@end
-
-@implementation ZakaMenuController
-
-+ (instancetype)shared {
-    static ZakaMenuController *s = nil;
-    if (!s) s = [ZakaMenuController new];
-    return s;
-}
-
-- (UIWindow *)findWindow {
-    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) {
-        if (![sc isKindOfClass:[UIWindowScene class]]) continue;
-        UIWindowScene *ws = (UIWindowScene *)sc;
-        for (UIWindow *w in ws.windows) if (w.isKeyWindow) return w;
-        if (ws.windows.count) return ws.windows.firstObject;
+unsigned long ZakaUnityBase(void) {
+    uint32_t n = _dyld_image_count();
+    for (uint32_t i = 0; i < n; i++) {
+        const char *nm = _dyld_get_image_name(i);
+        if (nm && strstr(nm, "UnityFramework")) {
+            return (unsigned long)(uintptr_t)_dyld_get_image_header(i);
+        }
     }
-    return nil; // Đã fix lỗi deprecated iOS 26
+    return 0;
 }
 
-- (void)attach {
-    if (g_fab && g_fab.superview) { [g_fab.superview bringSubviewToFront:g_fab]; return; }
-    UIWindow *w = [self findWindow];
-    if (!w) { return; }
-    g_win = w;
+void *ZakaRva(unsigned int rva) {
+    unsigned long b = ZakaUnityBase();
+    return b ? (void *)(uintptr_t)(b + rva) : NULL;
+}
 
-    CGRect b = w.bounds;
-    if (!g_fab) {
-        g_fab = [UIButton buttonWithType:UIButtonTypeCustom];
-        g_fab.frame = CGRectMake(b.size.width - 62, 120, 46, 46);
-        g_fab.layer.cornerRadius = 23;
-        g_fab.layer.borderWidth = 1.2;
-        g_fab.layer.borderColor = [UIColor colorWithRed:0.15 green:0.85 blue:0.75 alpha:1].CGColor;
-        g_fab.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55];
-        g_fab.titleLabel.font = [UIFont boldSystemFontOfSize:20];
-        [g_fab setTitle:@"E" forState:UIControlStateNormal];
-        [g_fab setTitleColor:[UIColor colorWithRed:0.15 green:0.85 blue:0.75 alpha:1] forState:UIControlStateNormal];
-        [g_fab addTarget:self action:@selector(togglePanel) forControlEvents:UIControlEventTouchUpInside];
-        UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onPan:)];
-        [g_fab addGestureRecognizer:pan];
+/* HOOKS SPEED (Dùng RVA cứng từ dump.cs) */
+static void (*orig_HeroSpeed)(void* instance, float speed);
+static void hook_HeroSpeed(void* instance, float speed) {
+    if (g_SpeedHack && instance != NULL) speed *= 3.0f;
+    orig_HeroSpeed(instance, speed);
+}
+
+static void (*orig_QuaiSpeed)(void* instance, float speed);
+static void hook_QuaiSpeed(void* instance, float speed) {
+    if (g_SpeedHack && instance != NULL) speed *= 0.5f;
+    orig_QuaiSpeed(instance, speed);
+}
+
+static void (*orig_CapNhatTocDo)(void* instance, float chiSo);
+static void hook_CapNhatTocDo(void* instance, float chiSo) {
+    if (g_SpeedHack && instance != NULL) chiSo *= 3.0f;
+    orig_CapNhatTocDo(instance, chiSo);
+}
+
+static void (*orig_AttackSpeed)(void* instance, float heSo);
+static void hook_AttackSpeed(void* instance, float heSo) {
+    if (g_AttackSpeedHack && instance != NULL) heSo *= 3.0f;
+    orig_AttackSpeed(instance, heSo);
+}
+
+/* HOOKS DAMAGE */
+#define MAXSLOT 8
+static void (*orig_dmg[MAXSLOT])(void *, float, void *, void *, void *);
+static float ScaleIncoming(float d) {
+    if (g_InstantKill) return 1.0e9f;
+    if (g_DamageHack)  return d * g_DamageMul;
+    return d;
+}
+#define DEF_DMG_HOOK(i) \
+    static void hk_dmg##i(void *s, float d, void *a, void *b, void *c) { \
+        orig_dmg[i](s, ScaleIncoming(d), a, b, c); \
     }
-    [w addSubview:g_fab];
-    [w bringSubviewToFront:g_fab];
+DEF_DMG_HOOK(0) DEF_DMG_HOOK(1) DEF_DMG_HOOK(2) DEF_DMG_HOOK(3)
+DEF_DMG_HOOK(4) DEF_DMG_HOOK(5) DEF_DMG_HOOK(6) DEF_DMG_HOOK(7)
+
+static void (*orig_god[MAXSLOT])(void *, float, void *, void *, void *);
+#define DEF_GOD_HOOK(i) \
+    static void hk_god##i(void *s, float d, void *a, void *b, void *c) { \
+        orig_god[i](s, g_GodMode ? 0.0f : d, a, b, c); \
+    }
+DEF_GOD_HOOK(0) DEF_GOD_HOOK(1) DEF_GOD_HOOK(2) DEF_GOD_HOOK(3)
+DEF_GOD_HOOK(4) DEF_GOD_HOOK(5) DEF_GOD_HOOK(6) DEF_GOD_HOOK(7)
+
+static void *dmg_replace[MAXSLOT] = { (void *)hk_dmg0, (void *)hk_dmg1, (void *)hk_dmg2, (void *)hk_dmg3, (void *)hk_dmg4, (void *)hk_dmg5, (void *)hk_dmg6, (void *)hk_dmg7 };
+static void *god_replace[MAXSLOT] = { (void *)hk_god0, (void *)hk_god1, (void *)hk_god2, (void *)hk_god3, (void *)hk_god4, (void *)hk_god5, (void *)hk_god6, (void *)hk_god7 };
+
+typedef struct { const char *cls; const char *meth; int god; } ZakaTarget;
+static const ZakaTarget kTargets[] = {
+    { "QuaiGameplay", "NhanSatThuong", 0 },
+    { "HeroChiSoGameplay", "NhanSatThuong", 1 },
+    { "LinhDanhThueChiSoGameplay", "NhanSatThuong", 1 }
+};
+
+static Il2CppClass *FindClass(Il2CppDomain *dom, const char *ns, const char *name) {
+    size_t cnt = 0;
+    const Il2CppAssembly **asms = p_domain_get_assemblies(dom, &cnt);
+    if (!asms) return NULL;
+    for (size_t i = 0; i < cnt; i++) {
+        const Il2CppImage *img = p_assembly_get_image(asms[i]);
+        if (!img) continue;
+        Il2CppClass *k = p_class_from_name(img, ns, name);
+        if (k) return k;
+    }
+    return NULL;
 }
 
-- (void)onPan:(UIPanGestureRecognizer *)g {
-    UIView *v = g.view;
-    CGPoint t = [g translationInView:v.superview];
-    v.center = CGPointMake(v.center.x + t.x, v.center.y + t.y);
-    [g setTranslation:CGPointZero inView:v.superview];
+static int HookAllOverloads(Il2CppClass *k, const char *meth, void **replaceTab, void **origTab, int *slot) {
+    int installed = 0;
+    void *iter = NULL;
+    const MethodInfo *m = NULL;
+    while ((m = p_class_get_methods(k, &iter)) != NULL) {
+        if (strcmp(p_method_get_name(m), meth) != 0) continue;
+        if (p_method_get_param_count(m) < 1) continue;
+        void *fn = *(void **)m;
+        if (!fn) continue;
+        if (*slot >= MAXSLOT) break;
+        MSHookFunction(fn, replaceTab[*slot], &origTab[*slot]);
+        (*slot)++;
+        installed++;
+    }
+    return installed;
 }
 
-- (UISwitch *)sw:(CGFloat)y on:(BOOL)on tag:(NSInteger)tag {
-    UISwitch *s = [[UISwitch alloc] initWithFrame:CGRectMake(196, y, 51, 31)];
-    s.on = on; s.tag = tag; s.transform = CGAffineTransformMakeScale(0.82, 0.82);
-    [s addTarget:self action:@selector(onSwitch:) forControlEvents:UIControlEventValueChanged];
-    return s;
-}
-
-- (UILabel *)row:(NSString *)txt y:(CGFloat)y {
-    UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(16, y, 180, 31)];
-    l.text = txt; l.font = [UIFont systemFontOfSize:14]; l.textColor = UIColor.whiteColor;
-    return l;
-}
-
-- (void)buildPanel {
-    UIWindow *w = g_win;
-    if (!w) return;
-    CGFloat W = 264, H = 312;
-    g_panel = [[UIView alloc] initWithFrame:CGRectMake((w.bounds.size.width - W) / 2, 140, W, H)];
-    g_panel.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.95];
-    g_panel.layer.cornerRadius = 14;
-    g_panel.layer.borderWidth = 1;
-    g_panel.layer.borderColor = [UIColor colorWithRed:0.15 green:0.85 blue:0.75 alpha:0.8].CGColor;
-    g_panel.hidden = YES;
-
-    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(0, 10, W, 24)];
-    title.text = ZAKA_MENU_TITLE; title.textAlignment = NSTextAlignmentCenter;
-    title.font = [UIFont boldSystemFontOfSize:17]; title.textColor = UIColor.whiteColor;
-    [g_panel addSubview:title];
-
-    UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(0, 34, W, 16)];
-    sub.text = @"Mercs of Vanta 4.054"; sub.textAlignment = NSTextAlignmentCenter;
-    sub.font = [UIFont systemFontOfSize:11]; sub.textColor = [UIColor lightGrayColor];
-    [g_panel addSubview:sub];
-
-    // Đã cập nhật 4 nút theo RVA mới
-    g_swGod  = [self sw:62  on:g_GodMode      tag:1];
-    g_swDmg  = [self sw:100 on:g_DamageHack   tag:2];
-    g_swKill = [self sw:138 on:g_SpeedHack    tag:3]; 
-    g_swDbg  = [self sw:176 on:g_AttackSpeedHack tag:4];
+static void InstallHooks(void) {
+    Il2CppDomain *dom = p_domain_get();
+    if (!dom) return;
+    int slotDmg = 0, slotGod = 0, total = 0;
     
-    [g_panel addSubview:[self row:@"God mode"          y:62]];
-    [g_panel addSubview:[self row:@"Damage x10"        y:100]];
-    [g_panel addSubview:[self row:@"Speed & Slow"      y:138]];
-    [g_panel addSubview:[self row:@"Attack Speed x3"   y:176]];
-    [g_panel addSubview:g_swGod]; [g_panel addSubview:g_swDmg];
-    [g_panel addSubview:g_swKill]; [g_panel addSubview:g_swDbg];
-
-    UIButton *mul = [UIButton buttonWithType:UIButtonTypeSystem];
-    mul.frame = CGRectMake(16, 214, W - 32, 26);
-    mul.titleLabel.font = [UIFont systemFontOfSize:12];
-    [mul setTitle:[NSString stringWithFormat:@"He so damage: x%.0f  (bam de doi)", g_DamageMul]
-         forState:UIControlStateNormal];
-    [mul addTarget:self action:@selector(onMul:) forControlEvents:UIControlEventTouchUpInside];
-    mul.tag = 1001;
-    [g_panel addSubview:mul];
-    g_mulBtn = mul;
-
-    g_lblState = [[UILabel alloc] initWithFrame:CGRectMake(16, 240, W - 32, 34)];
-    g_lblState.numberOfLines = 2;
-    g_lblState.font = [UIFont systemFontOfSize:11];
-    g_lblState.textColor = [UIColor colorWithRed:0.5 green:0.95 blue:0.8 alpha:1];
-    [g_panel addSubview:g_lblState];
-
-    UILabel *cre = [[UILabel alloc] initWithFrame:CGRectMake(0, H - 26, W, 18)];
-    cre.text = ZAKA_MENU_CRE; cre.textAlignment = NSTextAlignmentCenter;
-    cre.font = [UIFont systemFontOfSize:11]; cre.textColor = [UIColor lightGrayColor];
-    [g_panel addSubview:cre];
-
-    [w addSubview:g_panel];
-}
-
-- (void)togglePanel {
-    if (!g_panel) [self buildPanel];
-    g_panel.hidden = !g_panel.hidden;
-    if (!g_panel.hidden) { [g_panel.superview bringSubviewToFront:g_panel]; [self syncSwitches]; }
-}
-
-- (void)syncSwitches {
-    g_swGod.on = g_GodMode; g_swDmg.on = g_DamageHack;
-    g_swKill.on = g_SpeedHack; g_swDbg.on = g_AttackSpeedHack;
-    g_lblState.text = [NSString stringWithFormat:@"hooks: %d  |  %s", ZakaHookCount(), ZakaLastError()];
-}
-
-- (void)onMul:(UIButton *)b {
-    static const float vals[] = { 2, 5, 10, 25, 50, 100, 500 };
-    int i = 0;
-    for (int k = 0; k < 7; k++) if (fabsf(vals[k] - g_DamageMul) < 0.01f) { i = (k + 1) % 7; break; }
-    g_DamageMul = vals[i];
-    [b setTitle:[NSString stringWithFormat:@"He so damage: x%.0f  (bam de doi)", g_DamageMul]
-       forState:UIControlStateNormal];
-}
-
-- (void)onSwitch:(UISwitch *)s {
-    switch (s.tag) {
-        case 1: g_GodMode = s.isOn; break;
-        case 2: g_DamageHack = s.isOn; break;
-        case 3: g_SpeedHack = s.isOn; break;
-        case 4: g_AttackSpeedHack = s.isOn; break;
+    for (unsigned i = 0; i < sizeof(kTargets) / sizeof(kTargets[0]); i++) {
+        Il2CppClass *k = FindClass(dom, "", kTargets[i].cls);
+        if (!k) continue;
+        int n = kTargets[i].god
+              ? HookAllOverloads(k, kTargets[i].meth, god_replace, (void **)orig_god, &slotGod)
+              : HookAllOverloads(k, kTargets[i].meth, dmg_replace, (void **)orig_dmg, &slotDmg);
+        total += n;
     }
-    [self syncSwitches];
-}
-@end
-#endif
 
-%ctor {
-    @autoreleasepool {
-        ZakaLog(@"[v1] loaded. base UnityFramework = 0x%lx", ZakaUnityBase());
-
-        void *pt = dlsym(RTLD_DEFAULT, "ptrace");
-        if (pt) MSHookFunction(pt, (void *)hk_ptrace, (void **)&orig_ptrace);
-
-        ZakaCoreStart();
-
-#if ZAKA_BUILTIN_MENU
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)),
-                       dispatch_get_main_queue(), ^{
-            [[ZakaMenuController shared] attach];
-            [NSTimer scheduledTimerWithTimeInterval:2.0 repeats:YES block:^(NSTimer *t) {
-                [[ZakaMenuController shared] attach];
-            }];
-        });
-#endif
+    unsigned long base = ZakaUnityBase();
+    if (base != 0) {
+        MSHookFunction((void *)(base + 0x2068A78), (void *)hook_HeroSpeed, (void **)&orig_HeroSpeed);
+        MSHookFunction((void *)(base + 0x2165020), (void *)hook_QuaiSpeed, (void **)&orig_QuaiSpeed);
+        MSHookFunction((void *)(base + 0x2046C30), (void *)hook_CapNhatTocDo, (void **)&orig_CapNhatTocDo);
+        MSHookFunction((void *)(base + 0x2068884), (void *)hook_AttackSpeed, (void **)&orig_AttackSpeed);
+        total += 4;
     }
+
+    g_hooked = total;
+    if (total > 0) snprintf(g_err, sizeof(g_err), "OK: %d hook", total);
+    else           snprintf(g_err, sizeof(g_err), "Loi tim ham");
+}
+
+static void *ZakaThread(void *arg) {
+    (void)arg;
+    for (int i = 0; i < 240; i++) {
+        if (ResolveApi() && p_domain_get() != NULL) {
+            InstallHooks();
+            return NULL;
+        }
+        usleep(500 * 1000);
+    }
+    snprintf(g_err, sizeof(g_err), "Timeout IL2CPP");
+    return NULL;
+}
+
+void ZakaCoreStart(void) {
+    static int started = 0;
+    if (started) return;
+    started = 1;
+    pthread_t t;
+    if (pthread_create(&t, NULL, ZakaThread, NULL) == 0) pthread_detach(t);
 }
