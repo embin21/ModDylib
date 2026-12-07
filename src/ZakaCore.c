@@ -216,9 +216,6 @@ static const ZakaTarget kTargets[] = {
     { "LinhDanhThueChiSoGameplay",   "NhanSatThuong", 1 },
     { "LinhDauTruongOnlineGameplay", "NhanSatThuong", 1 },
     { "TestMucTieuBatTuGameplay",    "NhanSatThuong", 1 },
-};
-
-extern BOOL g_SpeedHack;
 
 /* ---------------- vòng khởi động ---------------- */
 static void *ZakaThread(void *arg) {
