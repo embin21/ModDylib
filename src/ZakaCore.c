@@ -65,7 +65,7 @@ void *ZakaRva(unsigned int rva) {
     return b ? (void *)(uintptr_t)(b + rva) : NULL;
 }
 
-/* HOOKS SPEED (Dùng RVA cứng từ dump.cs) */
+/* HOOKS SPEED */
 static void (*orig_HeroSpeed)(void* instance, float speed);
 static void hook_HeroSpeed(void* instance, float speed) {
     if (g_SpeedHack && instance != NULL) speed *= 3.0f;
