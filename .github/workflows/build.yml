@@ -17,7 +17,9 @@ jobs:
           export THEOS=$HOME/theos
           # Tải Theos
           git clone --recursive https://github.com/theos/theos.git $THEOS
-          # Tải SDKs trực tiếp vào thư mục đích (không qua lệnh mv)
+          
+          # Xóa thư mục sdks cũ (nếu có) rồi mới tải SDKs
+          rm -rf $THEOS/sdks
           git clone --depth 1 https://github.com/theos/sdks.git $THEOS/sdks
           
           echo "THEOS=$THEOS" >> $GITHUB_ENV
