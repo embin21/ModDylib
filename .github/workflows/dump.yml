@@ -12,15 +12,21 @@ jobs:
 
       - name: Download Il2CppDumper
         run: |
-          # Tải file nén tổng hợp chính thức
-          curl -L https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.40/Il2CppDumper-v6.7.40.zip -o dumper.zip
+          # Lấy link tải file nén Linux mới nhất từ GitHub API
+          curl -s https://api.github.com/repos/Perfare/Il2CppDumper/releases/latest > latest.json
+          DOWNLOAD_URL=$(grep -o 'https://[^"]*linux-x64.zip' latest.json | head -n 1)
+          echo "Link tải: $DOWNLOAD_URL"
+          
+          # Tải và giải nén
+          curl -L "$DOWNLOAD_URL" -o dumper.zip
           unzip -q dumper.zip -d dumper
-          # Cấp quyền thực thi cho bản Linux
           chmod +x dumper/Il2CppDumper
 
       - name: Run Dumper
         run: |
-          # Chạy Il2CppDumper (có thể cần cài dotnet nếu báo thiếu)
+          # Cài đặt .NET runtime (phòng hờ máy chủ chưa có)
+          sudo apt-get update && sudo apt-get install -y dotnet-runtime-8.0
+          # Chạy Dumper
           ./dumper/Il2CppDumper UnityFramework global-metadata.dat ./output
 
       - name: Upload Result
