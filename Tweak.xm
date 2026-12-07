@@ -7,8 +7,21 @@ static void showTestAlert() {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Min Test" message:@"Tweak da load thanh cong!" preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
         
-        UIWindow *window = UIApplication.sharedApplication.windows.firstObject;
-        [window.rootViewController presentViewController:alert animated:YES completion:nil];
+        // Tìm cửa sổ hiện tại theo cách mới của iOS 15+
+        UIWindow *window = nil;
+        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+            if ([scene isKindOfClass:[UIWindowScene class]]) {
+                UIWindowScene *ws = (UIWindowScene *)scene;
+                for (UIWindow *w in ws.windows) {
+                    if (w.isKeyWindow) { window = w; break; }
+                }
+            }
+            if (window) break;
+        }
+        
+        if (window) {
+            [window.rootViewController presentViewController:alert animated:YES completion:nil];
+        }
     });
 }
 
