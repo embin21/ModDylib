@@ -158,6 +158,7 @@ static void InstallHooks(void) {
     if (!dom) return;
     int slotDmg = 0, slotGod = 0, total = 0;
     
+    // 1. Damage & God Mode
     for (unsigned i = 0; i < sizeof(kTargets) / sizeof(kTargets[0]); i++) {
         Il2CppClass *k = FindClass(dom, "", kTargets[i].cls);
         if (!k) continue;
@@ -167,21 +168,49 @@ static void InstallHooks(void) {
         total += n;
     }
 
-    // 2. Speed & Attack Speed (Tạm thời vô hiệu hóa để tránh crash)
-    unsigned long base = ZakaUnityBase();
-    if (base != 0) {
-        // MSHookFunction((void *)(base + 0x2068A78), (void *)hook_HeroSpeed, (void **)&orig_HeroSpeed);
-        // MSHookFunction((void *)(base + 0x2165020), (void *)hook_QuaiSpeed, (void **)&orig_QuaiSpeed);
-        // MSHookFunction((void *)(base + 0x2046C30), (void *)hook_CapNhatTocDo, (void **)&orig_CapNhatTocDo);
-        // MSHookFunction((void *)(base + 0x2068884), (void *)hook_AttackSpeed, (void **)&orig_AttackSpeed);
-        total += 0; 
+    // 2. Speed Hack (Tìm hàm GanSpeed của Hero bằng tên)
+    Il2CppClass *heroClass = FindClass(dom, "", "HeroChiSoGameplay");
+    if (heroClass) {
+        void *iter = NULL;
+        const MethodInfo *m = NULL;
+        while ((m = p_class_get_methods(heroClass, &iter)) != NULL) {
+            const char *name = p_method_get_name(m);
+            if (strcmp(name, "GanSpeed") == 0) {
+                void *fn = *(void **)m;
+                if (fn) {
+                    MSHookFunction(fn, (void *)hook_HeroSpeed, (void **)&orig_HeroSpeed);
+                    total++;
+                }
+            } else if (strcmp(name, "DatHeSoTocDoAnimationTanCong") == 0) {
+                void *fn = *(void **)m;
+                if (fn) {
+                    MSHookFunction(fn, (void *)hook_AttackSpeed, (void **)&orig_AttackSpeed);
+                    total++;
+                }
+            }
+        }
+    }
+
+    // 3. Slow Quái (Tìm hàm GanSpeed của Quái bằng tên)
+    Il2CppClass *quaiClass = FindClass(dom, "", "QuaiGameplay");
+    if (quaiClass) {
+        void *iter = NULL;
+        const MethodInfo *m = NULL;
+        while ((m = p_class_get_methods(quaiClass, &iter)) != NULL) {
+            if (strcmp(p_method_get_name(m), "GanSpeed") == 0) {
+                void *fn = *(void **)m;
+                if (fn) {
+                    MSHookFunction(fn, (void *)hook_QuaiSpeed, (void **)&orig_QuaiSpeed);
+                    total++;
+                }
+            }
+        }
     }
 
     g_hooked = total;
     if (total > 0) snprintf(g_err, sizeof(g_err), "OK: %d hook", total);
     else           snprintf(g_err, sizeof(g_err), "Loi tim ham");
 }
-
 static void *ZakaThread(void *arg) {
     (void)arg;
     for (int i = 0; i < 240; i++) {
