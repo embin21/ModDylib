@@ -88,10 +88,18 @@ static UIButton *g_mulBtn = nil;
 
 - (void)attach {
     if (g_fab && g_fab.superview) { [g_fab.superview bringSubviewToFront:g_fab]; return; }
-    UIWindow *w = [self findWindow];
-    if (!w) return;
-    g_win = w;
-    CGRect b = w.bounds;
+    
+    // Tạo một UIWindow mới tinh, đè lên trên cùng
+    if (!g_win) {
+        g_win = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+        g_win.windowLevel = UIWindowLevelAlert + 1; // Đảm bảo luôn nổi lên trên
+        g_win.backgroundColor = [UIColor clearColor];
+        g_win.rootViewController = [[UIViewController alloc] init];
+        g_win.rootViewController.view.backgroundColor = [UIColor clearColor];
+        [g_win makeKeyAndVisible];
+    }
+    
+    CGRect b = g_win.bounds;
     if (!g_fab) {
         g_fab = [UIButton buttonWithType:UIButtonTypeCustom];
         g_fab.frame = CGRectMake(b.size.width - 62, 120, 46, 46);
@@ -106,8 +114,9 @@ static UIButton *g_mulBtn = nil;
         UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onPan:)];
         [g_fab addGestureRecognizer:pan];
     }
-    [w addSubview:g_fab];
-    [w bringSubviewToFront:g_fab];
+    
+    [g_win.rootViewController.view addSubview:g_fab];
+    [g_win.rootViewController.view bringSubviewToFront:g_fab];
 }
 
 - (void)onPan:(UIPanGestureRecognizer *)g {
@@ -184,7 +193,7 @@ static UIButton *g_mulBtn = nil;
     cre.font = [UIFont systemFontOfSize:11]; cre.textColor = [UIColor lightGrayColor];
     [g_panel addSubview:cre];
 
-    [w addSubview:g_panel];
+   [g_win.rootViewController.view addSubview:g_panel];
 }
 
 - (void)togglePanel {
