@@ -191,8 +191,21 @@ static UIButton      *g_mulBtn = nil;
     sub.font = [UIFont systemFontOfSize:11]; sub.textColor = [UIColor lightGrayColor];
     [g_panel addSubview:sub];
 
-    extern bool g_AttackSpeedHack;
-extern bool g_SpeedHack;
+    // Tạo 4 nút gạt
+    g_swGod  = [self sw:62  on:g_GodMode tag:1];
+    g_swDmg  = [self sw:100 on:g_DamageHack tag:2];
+    g_swKill = [self sw:138 on:g_SpeedHack tag:3]; 
+    g_swDbg  = [self sw:176 on:g_AttackSpeedHack tag:4];
+    
+    // Thêm nhãn chữ
+    [g_panel addSubview:[self row:@"God mode"          y:62]];
+    [g_panel addSubview:[self row:@"Damage Hack"       y:100]];
+    [g_panel addSubview:[self row:@"Speed & Slow"      y:138]];
+    [g_panel addSubview:[self row:@"Attack Speed x3"   y:176]];
+    
+    // Thêm nút gạt vào khung
+    [g_panel addSubview:g_swGod]; [g_panel addSubview:g_swDmg];
+    [g_panel addSubview:g_swKill]; [g_panel addSubview:g_swDbg];
 
     UIButton *mul = [UIButton buttonWithType:UIButtonTypeSystem];
     mul.frame = CGRectMake(16, 214, W - 32, 26);
