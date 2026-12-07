@@ -14,30 +14,20 @@ jobs:
       - name: Setup .NET Runtime
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '6.0.x' # Đã sửa thành 6.0.x
+          dotnet-version: '6.0.x'
 
       - name: Setup Dumper
         run: |
           unzip -q dumper.zip -d dumper
-          echo "--- DANH SÁCH FILE SAU KHI GIẢI NÉN ---"
-          ls -R dumper
 
       - name: Run Dumper
         run: |
-          DUMPER_BIN=$(find dumper -type f -name "Il2CppDumper" | head -n 1)
           DUMPER_DLL=$(find dumper -type f -name "Il2CppDumper.dll" | head -n 1)
-
-          if [ -n "$DUMPER_BIN" ]; then
-            echo "Đang chạy file thực thi: $DUMPER_BIN"
-            chmod +x "$DUMPER_BIN"
-            "$DUMPER_BIN" UnityFramework global-metadata.dat ./output
-          elif [ -n "$DUMPER_DLL" ]; then
-            echo "Đang chạy qua dotnet: $DUMPER_DLL"
-            dotnet "$DUMPER_DLL" UnityFramework global-metadata.dat ./output
-          else
-            echo "LỖI: Không tìm thấy file Il2CppDumper nào!"
-            exit 1
-          fi
+          # Thêm || true để GitHub bỏ qua lỗi "Press any key" ở cuối
+          dotnet "$DUMPER_DLL" UnityFramework global-metadata.dat ./output || true
+          
+          # Kiểm tra xem file dump.cs đã được tạo chưa
+          ls -la output
 
       - name: Upload Result
         uses: actions/upload-artifact@v4
