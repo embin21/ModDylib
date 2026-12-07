@@ -181,7 +181,6 @@ static const ZakaTarget kTargets[] = {
 };
 
 static void InstallHooks(void) {
-    static void InstallHooks(void) {
     Il2CppDomain *dom = p_domain_get();
     if (!dom) return;
     int slotDmg = 0, slotGod = 0, total = 0;
@@ -196,7 +195,7 @@ static void InstallHooks(void) {
         total += n;
     }
 
-    // 2. Hook Speed Hack (Khai báo mảng ở đây)
+    // 2. Hook Speed Hack
     const char* speedClasses[] = {"HeroChiSoGameplay", "NhanVatGameplay", "HeroGameplay", "PlayerGameplay", "BaseNhanVat", "NhanVat"};
     const char* speedMethods[] = {"get_TocDo", "GetTocDo", "get_TocDoChay", "get_Speed", "GetSpeed", "get_MoveSpeed", "GetMoveSpeed", "get_TocDoDiChuyen"};
 
@@ -222,10 +221,11 @@ static void InstallHooks(void) {
     if (total > 0) snprintf(g_err, sizeof(g_err), "OK: %d hook", total);
     else           snprintf(g_err, sizeof(g_err), "khong tim thay class/method");
 }
+
 /* ---------------- vòng khởi động ---------------- */
 static void *ZakaThread(void *arg) {
     (void)arg;
-    for (int i = 0; i < 240; i++) {          /* ~120s, đủ cho máy chậm */
+    for (int i = 0; i < 240; i++) {
         if (ResolveApi() && p_domain_get() != NULL) {
             Il2CppClass *k = FindClass(p_domain_get(), "", "QuaiGameplay");
             if (k) { InstallHooks(); return NULL; }
