@@ -181,9 +181,12 @@ static const ZakaTarget kTargets[] = {
 };
 
 static void InstallHooks(void) {
+    static void InstallHooks(void) {
     Il2CppDomain *dom = p_domain_get();
     if (!dom) return;
     int slotDmg = 0, slotGod = 0, total = 0;
+    
+    // 1. Hook Damage & God Mode
     for (unsigned i = 0; i < sizeof(kTargets) / sizeof(kTargets[0]); i++) {
         Il2CppClass *k = FindClass(dom, "", kTargets[i].cls);
         if (!k) continue;
@@ -193,14 +196,14 @@ static void InstallHooks(void) {
         total += n;
     }
 
-    // Tự động tìm class và hàm Tốc độ
-    const char* speedClasses[] = {"HeroChiSoGameplay", "NhanVatGameplay", "HeroGameplay", "PlayerGameplay"};
-    const char* speedMethods[] = {"get_TocDo", "GetTocDo", "get_Speed", "GetSpeed", "get_MoveSpeed", "GetMoveSpeed"};
+    // 2. Hook Speed Hack (Khai báo mảng ở đây)
+    const char* speedClasses[] = {"HeroChiSoGameplay", "NhanVatGameplay", "HeroGameplay", "PlayerGameplay", "BaseNhanVat", "NhanVat"};
+    const char* speedMethods[] = {"get_TocDo", "GetTocDo", "get_TocDoChay", "get_Speed", "GetSpeed", "get_MoveSpeed", "GetMoveSpeed", "get_TocDoDiChuyen"};
 
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 6; i++) {
         Il2CppClass *k = FindClass(dom, "", speedClasses[i]);
         if (!k) continue;
-        for (int j = 0; j < 6; j++) {
+        for (int j = 0; j < 8; j++) {
             void *iter = NULL;
             const MethodInfo *m = NULL;
             while ((m = p_class_get_methods(k, &iter)) != NULL) {
