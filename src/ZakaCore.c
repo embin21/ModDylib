@@ -196,7 +196,7 @@ static void *ZakaThread(void *arg) {
     (void)arg;
     for (int i = 0; i < 240; i++) {
         if (ResolveApi() && p_domain_get() != NULL) {
-            InstallHooks();
+           // InstallHooks();
             return NULL;
         }
         usleep(500 * 1000);
