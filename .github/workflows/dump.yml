@@ -11,16 +11,18 @@ jobs:
           curl -L --retry 5 "https://files.catbox.moe/dcukm2.dat" -o global-metadata.dat
           curl -L --retry 5 "https://files.catbox.moe/0x93o6.zip" -o dumper.zip
 
+      - name: Setup .NET Runtime
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
       - name: Setup Dumper
         run: |
           unzip -q dumper.zip -d dumper
-          # Tự động tìm và cấp quyền cho file thực thi
           find dumper -type f -name "Il2CppDumper" -exec chmod +x {} \;
 
       - name: Run Dumper
         run: |
-          sudo apt-get update && sudo apt-get install -y dotnet-runtime-8.0
-          # Lấy đường dẫn chính xác của file thực thi
           DUMPER=$(find dumper -type f -name "Il2CppDumper" | head -n 1)
           echo "Đang chạy: $DUMPER"
           $DUMPER UnityFramework global-metadata.dat ./output
