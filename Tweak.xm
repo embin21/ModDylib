@@ -1,37 +1,35 @@
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
 
-// Hàm hiển thị Popup để test
-static void showTestAlert() {
+static UIWindow *testWindow = nil;
+
+static void showTestWindow() {
     dispatch_async(dispatch_get_main_queue(), ^{
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Min Test" message:@"Tweak da load thanh cong!" preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        // Tạo một cửa sổ nhỏ đè lên màn hình game
+        testWindow = [[UIWindow alloc] initWithFrame:CGRectMake(50, 100, 150, 50)];
+        testWindow.windowLevel = UIWindowLevelAlert + 1;
+        testWindow.backgroundColor = [UIColor redColor];
+        testWindow.layer.cornerRadius = 10;
         
-        // Tìm cửa sổ hiện tại theo cách mới của iOS 15+
-        UIWindow *window = nil;
-        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-            if ([scene isKindOfClass:[UIWindowScene class]]) {
-                UIWindowScene *ws = (UIWindowScene *)scene;
-                for (UIWindow *w in ws.windows) {
-                    if (w.isKeyWindow) { window = w; break; }
-                }
-            }
-            if (window) break;
-        }
+        UILabel *lbl = [[UILabel alloc] initWithFrame:testWindow.bounds];
+        lbl.text = @"MIN TEST OK";
+        lbl.textColor = [UIColor whiteColor];
+        lbl.textAlignment = NSTextAlignmentCenter;
+        lbl.font = [UIFont boldSystemFontOfSize:16];
+        [testWindow addSubview:lbl];
         
-        if (window) {
-            [window.rootViewController presentViewController:alert animated:YES completion:nil];
-        }
+        testWindow.hidden = NO;
     });
 }
 
 %ctor {
-    // Ghi log ra file ngoài cùng để dễ tìm
-    NSString *logPath = @"/var/mobile/Documents/tweak_loaded.txt";
+    // Ghi log vào thẳng thư mục Documents của app game
+    NSString *docDir = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+    NSString *logPath = [docDir stringByAppendingPathComponent:@"tweak_loaded.txt"];
     [@"Tweak da duoc load!" writeToFile:logPath atomically:YES encoding:NSUTF8StringEncoding error:nil];
     
-    // Đợi 3 giây sau khi game mở lên thì bật Popup
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        showTestAlert();
+    // Đợi 2 giây rồi hiện cửa sổ đỏ
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        showTestWindow();
     });
 }
