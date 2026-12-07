@@ -9,7 +9,7 @@
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
 
-extern void MSHookFunction(void *symbol, void *replace, void **result);
+extern "C" void MSHookFunction(void *symbol, void *replace, void **result);
 
 bool  g_GodMode = false;
 bool  g_DamageHack = false;
