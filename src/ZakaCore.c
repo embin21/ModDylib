@@ -11,21 +11,19 @@
 
 extern void MSHookFunction(void *symbol, void *replace, void **result);
 
-/* ---------------- globals ---------------- */
-bool  g_GodMode         = false;
-bool  g_DamageHack      = false;
-bool  g_InstantKill     = false;
-bool  g_SpeedHack       = false;
+bool  g_GodMode = false;
+bool  g_DamageHack = false;
+bool  g_InstantKill = false;
+bool  g_SpeedHack = false;
 bool  g_AttackSpeedHack = false;
 bool  g_BypassAntiDebug = true;
-float g_DamageMul       = 10.0f;
+float g_DamageMul = 10.0f;
 
 static int   g_hooked = 0;
 static char  g_err[256] = "chua chay";
 const char *ZakaLastError(void) { return g_err; }
 int ZakaHookCount(void) { return g_hooked; }
 
-/* ---------------- IL2CPP API ---------------- */
 typedef struct Il2CppDomain   Il2CppDomain;
 typedef struct Il2CppAssembly Il2CppAssembly;
 typedef struct Il2CppImage    Il2CppImage;
@@ -51,7 +49,6 @@ static int ResolveApi(void) {
     return (p_domain_get && p_domain_get_assemblies && p_class_from_name && p_class_get_methods) ? 1 : 0;
 }
 
-/* ---------------- image base ---------------- */
 unsigned long ZakaUnityBase(void) {
     uint32_t n = _dyld_image_count();
     for (uint32_t i = 0; i < n; i++) {
@@ -68,9 +65,7 @@ void *ZakaRva(unsigned int rva) {
     return b ? (void *)(uintptr_t)(b + rva) : NULL;
 }
 
-/* ---------------- HOOKS ---------------- */
-
-// 1. Speed Hack
+/* HOOKS SPEED (Dùng RVA cứng từ dump.cs) */
 static void (*orig_HeroSpeed)(void* instance, float speed);
 static void hook_HeroSpeed(void* instance, float speed) {
     if (g_SpeedHack && instance != NULL) speed *= 3.0f;
@@ -89,14 +84,13 @@ static void hook_CapNhatTocDo(void* instance, float chiSo) {
     orig_CapNhatTocDo(instance, chiSo);
 }
 
-// 2. Attack Speed
 static void (*orig_AttackSpeed)(void* instance, float heSo);
 static void hook_AttackSpeed(void* instance, float heSo) {
     if (g_AttackSpeedHack && instance != NULL) heSo *= 3.0f;
     orig_AttackSpeed(instance, heSo);
 }
 
-// 3. Damage & God Mode
+/* HOOKS DAMAGE */
 #define MAXSLOT 8
 static void (*orig_dmg[MAXSLOT])(void *, float, void *, void *, void *);
 static float ScaleIncoming(float d) {
@@ -164,7 +158,6 @@ static void InstallHooks(void) {
     if (!dom) return;
     int slotDmg = 0, slotGod = 0, total = 0;
     
-    // 1. Damage & God Mode
     for (unsigned i = 0; i < sizeof(kTargets) / sizeof(kTargets[0]); i++) {
         Il2CppClass *k = FindClass(dom, "", kTargets[i].cls);
         if (!k) continue;
@@ -174,7 +167,6 @@ static void InstallHooks(void) {
         total += n;
     }
 
-    // 2. Speed & Attack Speed (Dùng RVA cứng)
     unsigned long base = ZakaUnityBase();
     if (base != 0) {
         MSHookFunction((void *)(base + 0x2068A78), (void *)hook_HeroSpeed, (void **)&orig_HeroSpeed);
@@ -189,12 +181,11 @@ static void InstallHooks(void) {
     else           snprintf(g_err, sizeof(g_err), "Loi tim ham");
 }
 
-/* ---------------- vòng khởi động ---------------- */
 static void *ZakaThread(void *arg) {
     (void)arg;
     for (int i = 0; i < 240; i++) {
         if (ResolveApi() && p_domain_get() != NULL) {
-            InstallHooks(); // Đã bật lại để Hook game
+            InstallHooks();
             return NULL;
         }
         usleep(500 * 1000);
