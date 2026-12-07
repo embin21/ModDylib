@@ -27,6 +27,7 @@ bool  g_DamageHack      = false;
 bool  g_InstantKill     = false;
 bool  g_BypassAntiDebug = true;
 float g_DamageMul       = 10.0f;
+bool g_SpeedHack = false;
 
 static int   g_hooked = 0;
 static char  g_err[256] = "chua chay";
@@ -104,6 +105,15 @@ static float ScaleIncoming(float d) {
 DEF_DMG_HOOK(0) DEF_DMG_HOOK(1) DEF_DMG_HOOK(2) DEF_DMG_HOOK(3)
 DEF_DMG_HOOK(4) DEF_DMG_HOOK(5) DEF_DMG_HOOK(6) DEF_DMG_HOOK(7)
 
+/* --- Speed Hack --- */
+static float (*orig_speed)(void* instance);
+static float hook_speed(void* instance) {
+    float s = orig_speed(instance);
+    if (g_SpeedHack && instance != NULL) {
+        return s * 3.0f; // Tăng tốc độ x3
+    }
+    return s;
+}
 /* --- damage vào phe mình (god mode) --- */
 static void (*orig_god[MAXSLOT])(void *, float, void *, void *, void *);
 #define DEF_GOD_HOOK(i)                                                        \
@@ -168,22 +178,7 @@ static const ZakaTarget kTargets[] = {
     { "TestMucTieuBatTuGameplay",    "NhanSatThuong", 1 },
 };
 
-static void InstallHooks(void) {
-    Il2CppDomain *dom = p_domain_get();
-    if (!dom) return;
-    int slotDmg = 0, slotGod = 0, total = 0;
-    for (unsigned i = 0; i < sizeof(kTargets) / sizeof(kTargets[0]); i++) {
-        Il2CppClass *k = FindClass(dom, "", kTargets[i].cls);
-        if (!k) continue;
-        int n = kTargets[i].god
-              ? HookAllOverloads(k, kTargets[i].meth, god_replace, (void **)orig_god, &slotGod)
-              : HookAllOverloads(k, kTargets[i].meth, dmg_replace, (void **)orig_dmg, &slotDmg);
-        total += n;
-    }
-    g_hooked = total;
-    if (total > 0) snprintf(g_err, sizeof(g_err), "OK: %d hook", total);
-    else           snprintf(g_err, sizeof(g_err), "khong tim thay class/method");
-}
+extern BOOL g_SpeedHack;
 
 /* ---------------- vòng khởi động ---------------- */
 static void *ZakaThread(void *arg) {
