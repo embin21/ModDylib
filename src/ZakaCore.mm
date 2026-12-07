@@ -66,37 +66,28 @@ void *ZakaRva(unsigned int rva) {
 }
 
 /* HOOKS SPEED */
-static void (*orig_HeroSpeed)(void* instance, float speed);
 static void hook_HeroSpeed(void* instance, float speed) {
+    (void)hook_HeroSpeed; // Thêm dòng này
     if (g_SpeedHack && instance != NULL) speed *= 3.0f;
     orig_HeroSpeed(instance, speed);
 }
 
-static void (*orig_QuaiSpeed)(void* instance, float speed);
 static void hook_QuaiSpeed(void* instance, float speed) {
+    (void)hook_QuaiSpeed; // Thêm dòng này
     if (g_SpeedHack && instance != NULL) speed *= 0.5f;
     orig_QuaiSpeed(instance, speed);
 }
 
-static void (*orig_CapNhatTocDo)(void* instance, float chiSo);
 static void hook_CapNhatTocDo(void* instance, float chiSo) {
+    (void)hook_CapNhatTocDo; // Thêm dòng này
     if (g_SpeedHack && instance != NULL) chiSo *= 3.0f;
     orig_CapNhatTocDo(instance, chiSo);
 }
 
-static void (*orig_AttackSpeed)(void* instance, float heSo);
 static void hook_AttackSpeed(void* instance, float heSo) {
+    (void)hook_AttackSpeed; // Thêm dòng này
     if (g_AttackSpeedHack && instance != NULL) heSo *= 3.0f;
     orig_AttackSpeed(instance, heSo);
-}
-
-/* HOOKS DAMAGE */
-#define MAXSLOT 8
-static void (*orig_dmg[MAXSLOT])(void *, float, void *, void *, void *);
-static float ScaleIncoming(float d) {
-    if (g_InstantKill) return 1.0e9f;
-    if (g_DamageHack)  return d * g_DamageMul;
-    return d;
 }
 #define DEF_DMG_HOOK(i) \
     static void hk_dmg##i(void *s, float d, void *a, void *b, void *c) { \
