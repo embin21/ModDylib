@@ -12,7 +12,9 @@ jobs:
 
       - name: Download Il2CppDumper
         run: |
-          curl -L --retry 5 https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.40/Il2CppDumper-v6.7.40.zip -o dumper.zip
+          # Tự động lấy link tải mới nhất từ GitHub API
+          LATEST_URL=$(curl -s https://api.github.com/repos/Perfare/Il2CppDumper/releases/latest | grep "browser_download_url.*linux-x64.zip" | cut -d '"' -f 4)
+          curl -L "$LATEST_URL" -o dumper.zip
           unzip -q dumper.zip -d dumper
           chmod +x dumper/Il2CppDumper
 
