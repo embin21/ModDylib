@@ -14,7 +14,7 @@ jobs:
       - name: Setup .NET Runtime
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '6.0.x' # Đã sửa thành 6.0.x
 
       - name: Setup Dumper
         run: |
@@ -24,7 +24,6 @@ jobs:
 
       - name: Run Dumper
         run: |
-          # Tìm file thực thi hoặc file .dll
           DUMPER_BIN=$(find dumper -type f -name "Il2CppDumper" | head -n 1)
           DUMPER_DLL=$(find dumper -type f -name "Il2CppDumper.dll" | head -n 1)
 
