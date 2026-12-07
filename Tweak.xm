@@ -29,6 +29,7 @@ static NSInteger g_attachAttempts = 0;
 @interface ZakaMenuController : NSObject
 + (instancetype)shared;
 - (void)attach;
+- (void)showLoadConfirmation;
 - (void)togglePanel;
 - (void)syncSwitches;
 @end
@@ -44,6 +45,41 @@ static NSInteger g_attachAttempts = 0;
 @end
 
 @implementation ZakaMenuController
+
+static BOOL g_loadNoticeShown = NO;
+static NSInteger g_noticeAttempts = 0;
+
+- (void)showLoadConfirmation {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self showLoadConfirmation]; });
+        return;
+    }
+    if (g_loadNoticeShown) return;
+
+    UIWindow *window = [self findWindow];
+    UIViewController *top = window.rootViewController;
+    while (top.presentedViewController) top = top.presentedViewController;
+
+    if (!window || !top || !top.view.window) {
+        if (g_noticeAttempts++ < 60) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{ [self showLoadConfirmation]; });
+        }
+        ZakaLog(@"[diagnostic] constructor ran; waiting for a presentable view controller (%ld)", (long)g_noticeAttempts);
+        return;
+    }
+
+    g_loadNoticeShown = YES;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"ZakaMOV Loaded"
+        message:@"The dylib constructor executed successfully. This confirms loading, not menu attachment."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [top presentViewController:alert animated:YES completion:nil];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        if (alert.presentingViewController) [alert dismissViewControllerAnimated:YES completion:nil];
+    });
+    ZakaLog(@"[diagnostic] load confirmation displayed");
+}
 
 + (instancetype)shared {
     static ZakaMenuController *instance;
@@ -312,6 +348,7 @@ static NSInteger g_attachAttempts = 0;
             ZakaLog(@"[Zaka] UnityFramework base: 0x%lx", ZakaUnityBase());
             ZakaCoreStart();
 #if ZAKA_BUILTIN_MENU
+            [[ZakaMenuController shared] showLoadConfirmation];
             [[ZakaMenuController shared] attach];
             // Keep checking briefly because Unity can replace/create its
             // presentation window after the initial launch sequence.
