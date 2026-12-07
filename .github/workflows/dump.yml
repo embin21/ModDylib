@@ -1,0 +1,97 @@
+name: Unity IL2CPP Metadata Dump
+
+on:
+  workflow_dispatch:
+    inputs:
+      binary_path:
+        description: "Path to the IL2CPP binary in the repository"
+        required: true
+        default: "input/GameAssembly.dll"
+        type: string
+      metadata_path:
+        description: "Path to global-metadata.dat in the repository"
+        required: true
+        default: "input/global-metadata.dat"
+        type: string
+  push:
+    paths:
+      - "input/**"
+      - ".github/workflows/dump.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    name: Dump IL2CPP metadata
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "6.0.x"
+
+      - name: Resolve input paths
+        id: paths
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_BINARY: ${{ inputs.binary_path }}
+          INPUT_METADATA: ${{ inputs.metadata_path }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            BINARY="$INPUT_BINARY"
+            METADATA="$INPUT_METADATA"
+          else
+            BINARY="input/GameAssembly.dll"
+            METADATA="input/global-metadata.dat"
+          fi
+
+          test -f "$BINARY" || { echo "::error::IL2CPP binary not found: $BINARY"; exit 1; }
+          test -f "$METADATA" || { echo "::error::Metadata file not found: $METADATA"; exit 1; }
+
+          echo "binary=$BINARY" >> "$GITHUB_OUTPUT"
+          echo "metadata=$METADATA" >> "$GITHUB_OUTPUT"
+
+      - name: Download Il2CppDumper
+        shell: bash
+        run: |
+          mkdir -p tools
+          RELEASE_JSON="$(curl -fsSL https://api.github.com/repos/Perfare/Il2CppDumper/releases/latest)"
+          ASSET_URL="$(echo "$RELEASE_JSON" | jq -r '[.assets[] | select(.name | test("net6|netcore"; "i"))][0].browser_download_url // empty')"
+
+          if [ -z "$ASSET_URL" ]; then
+            echo "::error::Could not find a compatible .NET release asset for Il2CppDumper."
+            exit 1
+          fi
+
+          curl -fL "$ASSET_URL" -o tools/Il2CppDumper.zip
+          unzip -q tools/Il2CppDumper.zip -d tools/il2cppdumper
+
+      - name: Run metadata dump
+        shell: bash
+        env:
+          BINARY_PATH: ${{ steps.paths.outputs.binary }}
+          METADATA_PATH: ${{ steps.paths.outputs.metadata }}
+        run: |
+          mkdir -p output
+          DUMPER_DLL="$(find tools/il2cppdumper -maxdepth 3 -type f -name 'Il2CppDumper.dll' -print -quit)"
+
+          if [ -z "$DUMPER_DLL" ]; then
+            echo "::error::Il2CppDumper.dll was not found in the downloaded release."
+            find tools/il2cppdumper -maxdepth 2 -type f
+            exit 1
+          fi
+
+          dotnet "$DUMPER_DLL" "$BINARY_PATH" "$METADATA_PATH" output
+
+      - name: Upload dump results
+        uses: actions/upload-artifact@v4
+        with:
+          name: il2cpp-metadata-dump
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
