@@ -216,7 +216,7 @@ static const ZakaTarget kTargets[] = {
     { "LinhDanhThueChiSoGameplay",   "NhanSatThuong", 1 },
     { "LinhDauTruongOnlineGameplay", "NhanSatThuong", 1 },
     { "TestMucTieuBatTuGameplay",    "NhanSatThuong", 1 },
-
+};
 /* ---------------- vòng khởi động ---------------- */
 static void *ZakaThread(void *arg) {
     (void)arg;
