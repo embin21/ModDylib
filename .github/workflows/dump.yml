@@ -12,8 +12,8 @@ jobs:
 
       - name: Download Il2CppDumper
         run: |
-          # Link tĩnh trực tiếp, không qua API
-          curl -L --retry 5 https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.46/Il2CppDumper-v6.7.46.zip -o dumper.zip
+          # Đã sửa thành link chuẩn xác của bản v6.7.40 (Linux x64)
+          curl -L https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.40/Il2CppDumper-net8-linux-x64.zip -o dumper.zip
           unzip -q dumper.zip -d dumper
           chmod +x dumper/Il2CppDumper
 
