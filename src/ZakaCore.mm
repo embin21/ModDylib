@@ -15,8 +15,8 @@ extern "C" void MSHookFunction(void *symbol, void *replace, void **result);
 bool  g_GodMode = false;
 bool  g_DamageHack = false;
 bool  g_InstantKill = false;
-bool  g_SpeedHack = false;
-bool  g_AttackSpeedHack = false;
+bool  g_SpeedHack = false;       // Vẫn khai báo để Menu không lỗi
+bool  g_AttackSpeedHack = false; // Vẫn khai báo để Menu không lỗi
 bool  g_BypassAntiDebug = true;
 float g_DamageMul = 10.0f;
 
@@ -65,30 +65,6 @@ unsigned long ZakaUnityBase(void) {
 void *ZakaRva(unsigned int rva) {
     unsigned long b = ZakaUnityBase();
     return b ? (void *)(uintptr_t)(b + rva) : NULL;
-}
-
-/* --- Speed & Attack Speed Hooks --- */
-static void (*orig_HeroSpeed)(void* instance, float speed);
-static void hook_HeroSpeed(void* instance, float speed) {
-    (void)hook_HeroSpeed;
-    if (g_SpeedHack && instance != NULL) speed *= 3.0f;
-    orig_HeroSpeed(instance, speed);
-}
-
-static void (*orig_QuaiSpeed)(void* instance, float speed);
-static void hook_QuaiSpeed(void* instance, float speed) {
-    (void)hook_QuaiSpeed;
-    if (g_SpeedHack && instance != NULL) speed *= 0.5f;
-    orig_QuaiSpeed(instance, speed);
-}
-
-
-
-static void (*orig_AttackSpeed)(void* instance, float heSo);
-static void hook_AttackSpeed(void* instance, float heSo) {
-    (void)hook_AttackSpeed;
-    if (g_AttackSpeedHack && instance != NULL) heSo *= 3.0f;
-    orig_AttackSpeed(instance, heSo);
 }
 
 /* --- Damage & God Mode Hooks --- */
@@ -162,7 +138,6 @@ static void InstallHooks(void) {
     if (!dom) return;
     int slotDmg = 0, slotGod = 0, total = 0;
     
-    // 1. Damage & God Mode
     for (unsigned i = 0; i < sizeof(kTargets) / sizeof(kTargets[0]); i++) {
         Il2CppClass *k = FindClass(dom, "", kTargets[i].cls);
         if (!k) continue;
@@ -170,45 +145,6 @@ static void InstallHooks(void) {
               ? HookAllOverloads(k, kTargets[i].meth, god_replace, (void **)orig_god, &slotGod)
               : HookAllOverloads(k, kTargets[i].meth, dmg_replace, (void **)orig_dmg, &slotDmg);
         total += n;
-    }
-
-    // 2. Speed Hack (Tìm hàm GanSpeed của Hero bằng tên)
-    Il2CppClass *heroClass = FindClass(dom, "", "HeroChiSoGameplay");
-    if (heroClass) {
-        void *iter = NULL;
-        const MethodInfo *m = NULL;
-        while ((m = p_class_get_methods(heroClass, &iter)) != NULL) {
-            const char *name = p_method_get_name(m);
-            if (strcmp(name, "GanSpeed") == 0) {
-                void *fn = *(void **)m;
-                if (fn) {
-                    MSHookFunction(fn, (void *)hook_HeroSpeed, (void **)&orig_HeroSpeed);
-                    total++;
-                }
-            } else if (strcmp(name, "DatHeSoTocDoAnimationTanCong") == 0) {
-                void *fn = *(void **)m;
-                if (fn) {
-                    MSHookFunction(fn, (void *)hook_AttackSpeed, (void **)&orig_AttackSpeed);
-                    total++;
-                }
-            }
-        }
-    }
-
-    // 3. Slow Quái (Tìm hàm GanSpeed của Quái bằng tên)
-    Il2CppClass *quaiClass = FindClass(dom, "", "QuaiGameplay");
-    if (quaiClass) {
-        void *iter = NULL;
-        const MethodInfo *m = NULL;
-        while ((m = p_class_get_methods(quaiClass, &iter)) != NULL) {
-            if (strcmp(p_method_get_name(m), "GanSpeed") == 0) {
-                void *fn = *(void **)m;
-                if (fn) {
-                    MSHookFunction(fn, (void *)hook_QuaiSpeed, (void **)&orig_QuaiSpeed);
-                    total++;
-                }
-            }
-        }
     }
 
     g_hooked = total;
