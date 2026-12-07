@@ -165,6 +165,46 @@ static int HookAllOverloads(Il2CppClass *k, const char *meth,
     return installed;
 }
 
+static void InstallHooks(void) {
+    Il2CppDomain *dom = p_domain_get();
+    if (!dom) return;
+    int slotDmg = 0, slotGod = 0, total = 0;
+    for (unsigned i = 0; i < sizeof(kTargets) / sizeof(kTargets[0]); i++) {
+        Il2CppClass *k = FindClass(dom, "", kTargets[i].cls);
+        if (!k) continue;
+        int n = kTargets[i].god
+              ? HookAllOverloads(k, kTargets[i].meth, god_replace, (void **)orig_god, &slotGod)
+              : HookAllOverloads(k, kTargets[i].meth, dmg_replace, (void **)orig_dmg, &slotDmg);
+        total += n;
+    }
+
+    // Tự động tìm class và hàm Tốc độ
+    const char* speedClasses[] = {"HeroChiSoGameplay", "NhanVatGameplay", "HeroGameplay", "PlayerGameplay"};
+    const char* speedMethods[] = {"get_TocDo", "GetTocDo", "get_Speed", "GetSpeed", "get_MoveSpeed", "GetMoveSpeed"};
+
+    for (int i = 0; i < 4; i++) {
+        Il2CppClass *k = FindClass(dom, "", speedClasses[i]);
+        if (!k) continue;
+        for (int j = 0; j < 6; j++) {
+            void *iter = NULL;
+            const MethodInfo *m = NULL;
+            while ((m = p_class_get_methods(k, &iter)) != NULL) {
+                if (strcmp(p_method_get_name(m), speedMethods[j]) == 0) {
+                    void *fn = *(void **)m;
+                    if (fn) {
+                        MSHookFunction(fn, (void *)hook_speed, (void **)&orig_speed);
+                        total++;
+                    }
+                }
+            }
+        }
+    }
+
+    g_hooked = total;
+    if (total > 0) snprintf(g_err, sizeof(g_err), "OK: %d hook", total);
+    else           snprintf(g_err, sizeof(g_err), "khong tim thay class/method");
+}
+
 /* ---------------- cấu hình target ----------------
    Tên lấy từ metadata bản 4.054, namespace rỗng (global) nên truyền "".  */
 typedef struct { const char *cls; const char *meth; int god; } ZakaTarget;
