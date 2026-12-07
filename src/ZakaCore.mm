@@ -82,12 +82,7 @@ static void hook_QuaiSpeed(void* instance, float speed) {
     orig_QuaiSpeed(instance, speed);
 }
 
-static void (*orig_CapNhatTocDo)(void* instance, float chiSo);
-static void hook_CapNhatTocDo(void* instance, float chiSo) {
-    (void)hook_CapNhatTocDo;
-    if (g_SpeedHack && instance != NULL) chiSo *= 3.0f;
-    orig_CapNhatTocDo(instance, chiSo);
-}
+
 
 static void (*orig_AttackSpeed)(void* instance, float heSo);
 static void hook_AttackSpeed(void* instance, float heSo) {
