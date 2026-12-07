@@ -97,6 +97,13 @@ void *ZakaRva(unsigned int rva) {
 #define MAXSLOT 8
 
 /* --- damage vào quái (buff damage / one-hit) --- */
+/* --- damage vào quái (buff damage / one-hit) --- */
+static void (*orig_dmg[MAXSLOT])(void *, float, void *, void *, void *);
+static float ScaleIncoming(float d) {
+    if (g_InstantKill) return 1.0e9f;
+    if (g_DamageHack)  return d * g_DamageMul;
+    return d;
+}
 #define DEF_DMG_HOOK(i)                                                        \
     static void hk_dmg##i(void *s, float d, void *a, void *b, void *c) {       \
         log_dmg("DMG_HOOK_BAT_DUOC", d);                                       \
@@ -104,6 +111,24 @@ void *ZakaRva(unsigned int rva) {
     }
 DEF_DMG_HOOK(0) DEF_DMG_HOOK(1) DEF_DMG_HOOK(2) DEF_DMG_HOOK(3)
 DEF_DMG_HOOK(4) DEF_DMG_HOOK(5) DEF_DMG_HOOK(6) DEF_DMG_HOOK(7)
+
+/* --- damage vào phe mình (god mode) --- */
+static void (*orig_god[MAXSLOT])(void *, float, void *, void *, void *);
+#define DEF_GOD_HOOK(i)                                                        \
+    static void hk_god##i(void *s, float d, void *a, void *b, void *c) {       \
+        orig_god[i](s, g_GodMode ? 0.0f : d, a, b, c);                         \
+    }
+DEF_GOD_HOOK(0) DEF_GOD_HOOK(1) DEF_GOD_HOOK(2) DEF_GOD_HOOK(3)
+DEF_GOD_HOOK(4) DEF_GOD_HOOK(5) DEF_GOD_HOOK(6) DEF_GOD_HOOK(7)
+
+static void *dmg_replace[MAXSLOT] = {
+    (void *)hk_dmg0, (void *)hk_dmg1, (void *)hk_dmg2, (void *)hk_dmg3,
+    (void *)hk_dmg4, (void *)hk_dmg5, (void *)hk_dmg6, (void *)hk_dmg7
+};
+static void *god_replace[MAXSLOT] = {
+    (void *)hk_god0, (void *)hk_god1, (void *)hk_god2, (void *)hk_god3,
+    (void *)hk_god4, (void *)hk_god5, (void *)hk_god6, (void *)hk_god7
+};
 /* --- damage vào phe mình (god mode) --- */
 static void (*orig_god[MAXSLOT])(void *, float, void *, void *, void *);
 #define DEF_GOD_HOOK(i)                                                        \
