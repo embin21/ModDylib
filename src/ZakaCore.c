@@ -196,7 +196,8 @@ static void *ZakaThread(void *arg) {
     (void)arg;
     for (int i = 0; i < 240; i++) {
         if (ResolveApi() && p_domain_get() != NULL) {
-           // InstallHooks();
+            // InstallHooks();
+            (void)InstallHooks; // Dòng này để "lừa" trình biên dịch, không gây lỗi nữa
             return NULL;
         }
         usleep(500 * 1000);
