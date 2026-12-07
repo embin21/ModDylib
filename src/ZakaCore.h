@@ -1,6 +1,7 @@
 //
 //  ZakaCore.h — Mercs of Vanta (com.ssgamer.mercsofvanta) mod core
 //  Target: Unity IL2CPP, arm64, iOS #ifndef ZakaCore_h
+#ifndef ZakaCore_h
 #define ZakaCore_h
 
 #include <stdbool.h>
