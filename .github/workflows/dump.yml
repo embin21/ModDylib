@@ -9,24 +9,17 @@ jobs:
         run: |
           curl -L --retry 5 "https://files.catbox.moe/mzmz05" -o UnityFramework
           curl -L --retry 5 "https://files.catbox.moe/dcukm2.dat" -o global-metadata.dat
+          curl -L --retry 5 "https://files.catbox.moe/0x93o6.zip" -o dumper.zip
 
-      - name: Download Il2CppDumper
+      - name: Setup Dumper
         run: |
-          # Lấy link tải file nén Linux mới nhất từ GitHub API
-          curl -s https://api.github.com/repos/Perfare/Il2CppDumper/releases/latest > latest.json
-          DOWNLOAD_URL=$(grep -o 'https://[^"]*linux-x64.zip' latest.json | head -n 1)
-          echo "Link tải: $DOWNLOAD_URL"
-          
-          # Tải và giải nén
-          curl -L "$DOWNLOAD_URL" -o dumper.zip
           unzip -q dumper.zip -d dumper
           chmod +x dumper/Il2CppDumper
 
       - name: Run Dumper
         run: |
-          # Cài đặt .NET runtime (phòng hờ máy chủ chưa có)
+          # Cài đặt .NET runtime phòng hờ
           sudo apt-get update && sudo apt-get install -y dotnet-runtime-8.0
-          # Chạy Dumper
           ./dumper/Il2CppDumper UnityFramework global-metadata.dat ./output
 
       - name: Upload Result
