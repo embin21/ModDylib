@@ -12,11 +12,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y make git curl wget unzip xz-utils libssl-dev libxml2-dev libbz2-dev liblzma-dev fakeroot dpkg
-          # Tải ldid trực tiếp (vì Ubuntu mới xóa gói này)
           curl -L https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64 -o /usr/local/bin/ldid
           chmod +x /usr/local/bin/ldid
 
-      - name: Setup Theos (No Git Clone for SDKs)
+      - name: Setup Theos Manually
         run: |
           export THEOS=$GITHUB_WORKSPACE/theos
           rm -rf $THEOS
@@ -25,15 +24,15 @@ jobs:
           # Tải Theos
           git clone --depth 1 https://github.com/theos/theos.git $THEOS
           
-          # Tải SDKs bằng file ZIP (tránh bị chặn git)
+          # Tải SDKs bằng file ZIP
           curl -L https://github.com/theos/sdks/archive/refs/heads/master.zip -o sdks.zip
           unzip -q sdks.zip -d /tmp
           mv /tmp/sdks-master $THEOS/sdks
           rm sdks.zip
           
-          # Tải Toolchain bằng file nén chuẩn (đã test)
+          # Tải Toolchain bằng curl (có tự động thử lại 5 lần)
           mkdir -p $THEOS/toolchain/linux/iphone
-          wget -q https://github.com/theos/toolchain/releases/download/linux-20240224/swift-5.8-ubuntu22.04.tar.xz -O toolchain.tar.xz
+          curl -L --retry 5 https://github.com/theos/toolchain/releases/download/linux-20240224/swift-5.8-ubuntu22.04.tar.xz -o toolchain.tar.xz
           tar -xf toolchain.tar.xz -C $THEOS/toolchain/linux/iphone --strip-components=1
           rm toolchain.tar.xz
           
