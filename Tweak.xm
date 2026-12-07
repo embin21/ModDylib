@@ -17,6 +17,7 @@
 // #import <sys/ptrace.h>
 
 #include "src/ZakaCore.h"
+extern bool g_SpeedHack;
 #define PT_DENY_ATTACH 31
 
 // ─────────────────────────────────────────────────────────────
@@ -191,11 +192,11 @@ static UIButton      *g_mulBtn = nil;
 
     g_swGod  = [self sw:62  on:g_GodMode      tag:1];
     g_swDmg  = [self sw:100 on:g_DamageHack   tag:2];
-    g_swKill = [self sw:138 on:g_InstantKill  tag:3];
+    g_swKill = [self sw:138 on:g_SpeedHack tag:3];
     g_swDbg  = [self sw:176 on:g_BypassAntiDebug tag:4];
     [g_panel addSubview:[self row:@"God mode"          y:62]];
     [g_panel addSubview:[self row:@"Damage x10"        y:100]];
-    [g_panel addSubview:[self row:@"One-hit kill"      y:138]];
+    [g_panel addSubview:[self row:@"Speed X3"      y:138]];
     [g_panel addSubview:[self row:@"Bypass anti-debug" y:176]];
     [g_panel addSubview:g_swGod]; [g_panel addSubview:g_swDmg];
     [g_panel addSubview:g_swKill]; [g_panel addSubview:g_swDbg];
@@ -232,7 +233,7 @@ static UIButton      *g_mulBtn = nil;
 
 - (void)syncSwitches {
     g_swGod.on = g_GodMode; g_swDmg.on = g_DamageHack;
-    g_swKill.on = g_InstantKill; g_swDbg.on = g_BypassAntiDebug;
+    g_swKill.on = g_SpeedHack;
     g_lblState.text = [NSString stringWithFormat:@"hooks: %d  |  %s", ZakaHookCount(), ZakaLastError()];
 }
 
@@ -249,7 +250,7 @@ static UIButton      *g_mulBtn = nil;
     switch (s.tag) {
         case 1: g_GodMode = s.isOn; break;
         case 2: g_DamageHack = s.isOn; break;
-        case 3: g_InstantKill = s.isOn; break;
+        case 3: g_SpeedHack = s.isOn; break;
         case 4: g_BypassAntiDebug = s.isOn; break;
     }
     [self syncSwitches];
