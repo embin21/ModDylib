@@ -11,13 +11,14 @@
 
 extern "C" void MSHookFunction(void *symbol, void *replace, void **result);
 
-bool  g_GodMode = false;
-bool  g_DamageHack = false;
-bool  g_InstantKill = false;
-bool  g_SpeedHack = false;
-bool  g_AttackSpeedHack = false;
-bool  g_BypassAntiDebug = true;
-float g_DamageMul = 10.0f;
+extern bool g_GodMode;
+extern bool g_DamageHack;
+extern bool g_InstantKill;
+extern bool g_SpeedHack;
+extern bool g_AttackSpeedHack;
+extern bool g_BypassAntiDebug;
+extern float g_DamageMul;
+
 
 static int   g_hooked = 0;
 static char  g_err[256] = "chua chay";
