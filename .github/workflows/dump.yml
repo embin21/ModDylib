@@ -7,13 +7,13 @@ jobs:
     steps:
       - name: Download Files
         run: |
-          wget -q "https://files.catbox.moe/mzmz05" -O UnityFramework
-          wget -q "https://files.catbox.moe/dcukm2.dat" -O global-metadata.dat
+          curl -L --retry 5 "https://files.catbox.moe/mzmz05" -o UnityFramework
+          curl -L --retry 5 "https://files.catbox.moe/dcukm2.dat" -o global-metadata.dat
 
       - name: Download Il2CppDumper
         run: |
-          wget -q https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.40/Il2CppDumper-net8-linux-x64.zip
-          unzip -q Il2CppDumper-net8-linux-x64.zip -d dumper
+          curl -L --retry 5 https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.40/Il2CppDumper-net8-linux-x64.zip -o dumper.zip
+          unzip -q dumper.zip -d dumper
 
       - name: Run Dumper
         run: |
