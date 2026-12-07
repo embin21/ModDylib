@@ -5,6 +5,7 @@
 #import <substrate.h>
 #import <dlfcn.h>
 #import <sys/sysctl.h>
+#include <stdio.h>
 
 #include "src/ZakaCore.h"
 
@@ -19,10 +20,12 @@ extern float g_DamageMul;
 extern int ZakaHookCount(void);
 extern const char *ZakaLastError(void);
 extern unsigned long ZakaUnityBase(void);
+extern void ZakaCoreStart(void);
 
 // --- ANTI-DEBUG ---
-static int (*orig_ptrace)(int, pid_t, caddr_t, int);
-static int hk_ptrace(int req, pid_t pid, caddr_t addr, int data) {
+// Đã sửa pid_t thành int và caddr_t thành void* để không lỗi biên dịch
+static int (*orig_ptrace)(int, int, void*, int);
+static int hk_ptrace(int req, int pid, void* addr, int data) {
     if (!orig_ptrace) return 0;
     if (g_BypassAntiDebug && req == 31) return 0; // 31 = PT_DENY_ATTACH
     return orig_ptrace(req, pid, addr, data);
@@ -141,6 +144,7 @@ static UIButton *g_mulBtn = nil;
 
 - (void)buildPanel {
     UIWindow *w = g_win;
+    if (!w) return; // Check an toàn
     CGFloat W = 264, H = 312;
     g_panel = [[UIView alloc] initWithFrame:CGRectMake((w.bounds.size.width - W) / 2, 140, W, H)];
     g_panel.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.95];
@@ -237,7 +241,6 @@ static UIButton *g_mulBtn = nil;
             void *pt = dlsym(RTLD_DEFAULT, "ptrace");
             if (pt) MSHookFunction(pt, (void *)hk_ptrace, (void **)&orig_ptrace);
 
-            // Vẫn giữ ZakaCoreStart() để test (lúc nãy Bin đã comment InstallHooks bên trong nó)
             ZakaCoreStart();
             
             [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *t) {
