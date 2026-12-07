@@ -1,4 +1,4 @@
-name: Build Zaka Tweak
+name: Build Zaka Tweak Mac
 on: [push, workflow_dispatch]
 
 jobs:
@@ -8,22 +8,23 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Cleanup Theos Directories
+      - name: Install Dependencies
         run: |
-          rm -rf theos/sdks
-          rm -rf theos/toolchain
-          mkdir -p theos/sdks
-          mkdir -p theos/toolchain
+          brew install ldid dpkg xz
 
-      - name: Install Theos
-        uses: Randomblock1/theos-action@v1
-        with:
-          theos-dir: 'theos'
+      - name: Setup Theos Manually
+        run: |
+          export THEOS=$HOME/theos
+          # Tải Theos
+          git clone --recursive https://github.com/theos/theos.git $THEOS
+          # Tải SDKs trực tiếp vào thư mục đích (không qua lệnh mv)
+          git clone --depth 1 https://github.com/theos/sdks.git $THEOS/sdks
+          
+          echo "THEOS=$THEOS" >> $GITHUB_ENV
+          echo "$THEOS/bin" >> $GITHUB_PATH
 
       - name: Build Tweak
         run: |
-          export THEOS=$GITHUB_WORKSPACE/theos
-          export PATH=$THEOS/bin:$PATH
           make clean
           make package DEBUG=0 FINALPACKAGE=1
 
