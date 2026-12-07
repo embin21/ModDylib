@@ -22,15 +22,19 @@ jobs:
 
       - name: Run Dumper
         run: |
+          mkdir -p output
           DUMPER_DLL=$(find dumper -type f -name "Il2CppDumper.dll" | head -n 1)
-          # Thêm || true để GitHub bỏ qua lỗi "Press any key" ở cuối
-          dotnet "$DUMPER_DLL" UnityFramework global-metadata.dat ./output || true
           
-          # Kiểm tra xem file dump.cs đã được tạo chưa
+          # Dùng timeout để tự động dừng sau 15 giây, tránh bị treo
+          timeout 15s dotnet "$DUMPER_DLL" UnityFramework global-metadata.dat ./output || true
+          
+          echo "--- KIỂM TRA FILE ĐÃ TẠO ---"
           ls -la output
 
       - name: Upload Result
         uses: actions/upload-artifact@v4
         with:
           name: Dump-Result
-          path: output/
+          path: |
+            output/
+            *.cs
