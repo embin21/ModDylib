@@ -11,6 +11,7 @@
 
 extern "C" void MSHookFunction(void *symbol, void *replace, void **result);
 
+/* --- Globals --- */
 bool  g_GodMode = false;
 bool  g_DamageHack = false;
 bool  g_InstantKill = false;
@@ -24,6 +25,7 @@ static char  g_err[256] = "chua chay";
 const char *ZakaLastError(void) { return g_err; }
 int ZakaHookCount(void) { return g_hooked; }
 
+/* --- IL2CPP API --- */
 typedef struct Il2CppDomain   Il2CppDomain;
 typedef struct Il2CppAssembly Il2CppAssembly;
 typedef struct Il2CppImage    Il2CppImage;
@@ -65,30 +67,45 @@ void *ZakaRva(unsigned int rva) {
     return b ? (void *)(uintptr_t)(b + rva) : NULL;
 }
 
-/* HOOKS SPEED */
+/* --- Speed & Attack Speed Hooks --- */
+static void (*orig_HeroSpeed)(void* instance, float speed);
 static void hook_HeroSpeed(void* instance, float speed) {
-    (void)hook_HeroSpeed; // Thêm dòng này
+    (void)hook_HeroSpeed;
     if (g_SpeedHack && instance != NULL) speed *= 3.0f;
     orig_HeroSpeed(instance, speed);
 }
 
+static void (*orig_QuaiSpeed)(void* instance, float speed);
 static void hook_QuaiSpeed(void* instance, float speed) {
-    (void)hook_QuaiSpeed; // Thêm dòng này
+    (void)hook_QuaiSpeed;
     if (g_SpeedHack && instance != NULL) speed *= 0.5f;
     orig_QuaiSpeed(instance, speed);
 }
 
+static void (*orig_CapNhatTocDo)(void* instance, float chiSo);
 static void hook_CapNhatTocDo(void* instance, float chiSo) {
-    (void)hook_CapNhatTocDo; // Thêm dòng này
+    (void)hook_CapNhatTocDo;
     if (g_SpeedHack && instance != NULL) chiSo *= 3.0f;
     orig_CapNhatTocDo(instance, chiSo);
 }
 
+static void (*orig_AttackSpeed)(void* instance, float heSo);
 static void hook_AttackSpeed(void* instance, float heSo) {
-    (void)hook_AttackSpeed; // Thêm dòng này
+    (void)hook_AttackSpeed;
     if (g_AttackSpeedHack && instance != NULL) heSo *= 3.0f;
     orig_AttackSpeed(instance, heSo);
 }
+
+/* --- Damage & God Mode Hooks --- */
+#define MAXSLOT 8
+
+static void (*orig_dmg[MAXSLOT])(void *, float, void *, void *, void *);
+static float ScaleIncoming(float d) {
+    if (g_InstantKill) return 1.0e9f;
+    if (g_DamageHack)  return d * g_DamageMul;
+    return d;
+}
+
 #define DEF_DMG_HOOK(i) \
     static void hk_dmg##i(void *s, float d, void *a, void *b, void *c) { \
         orig_dmg[i](s, ScaleIncoming(d), a, b, c); \
@@ -107,6 +124,7 @@ DEF_GOD_HOOK(4) DEF_GOD_HOOK(5) DEF_GOD_HOOK(6) DEF_GOD_HOOK(7)
 static void *dmg_replace[MAXSLOT] = { (void *)hk_dmg0, (void *)hk_dmg1, (void *)hk_dmg2, (void *)hk_dmg3, (void *)hk_dmg4, (void *)hk_dmg5, (void *)hk_dmg6, (void *)hk_dmg7 };
 static void *god_replace[MAXSLOT] = { (void *)hk_god0, (void *)hk_god1, (void *)hk_god2, (void *)hk_god3, (void *)hk_god4, (void *)hk_god5, (void *)hk_god6, (void *)hk_god7 };
 
+/* --- Targets --- */
 typedef struct { const char *cls; const char *meth; int god; } ZakaTarget;
 static const ZakaTarget kTargets[] = {
     { "QuaiGameplay", "NhanSatThuong", 0 },
@@ -202,6 +220,8 @@ static void InstallHooks(void) {
     if (total > 0) snprintf(g_err, sizeof(g_err), "OK: %d hook", total);
     else           snprintf(g_err, sizeof(g_err), "Loi tim ham");
 }
+
+/* --- Khởi động --- */
 static void *ZakaThread(void *arg) {
     (void)arg;
     for (int i = 0; i < 240; i++) {
