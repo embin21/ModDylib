@@ -2,32 +2,25 @@
 //  ZakaCore.h — Mercs of Vanta (com.ssgamer.mercsofvanta) mod core
 //  Target: Unity IL2CPP, arm64, iOS 15+
 //
-#ifndef ZAKA_CORE_H
-#define ZAKA_CORE_H
+#ifndef ZakaCore_h
+#define ZakaCore_h
 
 #include <stdbool.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+// Khai báo extern cho tất cả các biến toàn cục
+extern bool g_GodMode;
+extern bool g_DamageHack;
+extern bool g_InstantKill;
+extern bool g_SpeedHack;
+extern bool g_AttackSpeedHack;
+extern bool g_BypassAntiDebug;
+extern float g_DamageMul;
 
-/* ---- Biến điều khiển. Menu của bạn chỉ cần set mấy cái này ---- */
-extern bool  g_GodMode;        /* true  = hero/linh không mất máu          */
-extern bool  g_DamageHack;     /* true  = damage vào quái nhân g_DamageMul  */
-extern bool  g_InstantKill;    /* true  = đánh quái là chết ngay            */
-extern bool  g_BypassAntiDebug;/* true  = chặn ptrace(PT_DENY_ATTACH)       */
-extern float g_DamageMul;      /* mặc định 10.0f                            */
+// Khai báo extern cho các hàm
+extern const char *ZakaLastError(void);
+extern int ZakaHookCount(void);
+extern unsigned long ZakaUnityBase(void);
+extern void *ZakaRva(unsigned int rva);
+extern void ZakaCoreStart(void);
 
-/* ---- API nội bộ ---- */
-void  ZakaCoreStart(void);     /* gọi 1 lần trong %ctor (an toàn: tự retry) */
-int   ZakaHookCount(void);     /* số hook đã cài, để log/menu hiển thị      */
-const char *ZakaLastError(void);
-
-/* Base của UnityFramework (KHÔNG phải image 0 — image 0 là MercsofVanta) */
-unsigned long ZakaUnityBase(void);
-void  *ZakaRva(unsigned int rva);   /* base + rva, cho chế độ offset cứng  */
-
-#ifdef __cplusplus
-}
-#endif
 #endif
