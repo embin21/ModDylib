@@ -7,8 +7,8 @@ jobs:
     steps:
       - name: Download Files
         run: |
-          wget -q "LINK_CATBOX_1" -O UnityFramework
-          wget -q "LINK_CATBOX_2" -O global-metadata.dat
+          wget -q "https://files.catbox.moe/mzmz05" -O UnityFramework
+          wget -q "https://files.catbox.moe/dcukm2.dat" -O global-metadata.dat
 
       - name: Download Il2CppDumper
         run: |
