@@ -48,37 +48,72 @@ static NSInteger g_attachAttempts = 0;
 + (instancetype)shared {
     static ZakaMenuController *instance;
     static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{ instance = [ZakaMenuController new]; });
+    dispatch_once(&onceToken, ^{
+        instance = [ZakaMenuController new];
+        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+        [center addObserver:instance selector:@selector(attach)
+                       name:UIApplicationDidBecomeActiveNotification object:nil];
+        [center addObserver:instance selector:@selector(attach)
+                       name:UIWindowDidBecomeVisibleNotification object:nil];
+    });
     return instance;
 }
 
 - (UIWindow *)findWindow {
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+    UIApplication *application = UIApplication.sharedApplication;
+    UIWindow *fallback = nil;
+
+    // First choice: key window belonging to the foreground scene.
+    for (UIScene *scene in application.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
         UIWindowScene *windowScene = (UIWindowScene *)scene;
-        if (windowScene.activationState != UISceneActivationStateForegroundActive) continue;
-        for (UIWindow *window in windowScene.windows)
+        if (windowScene.activationState != UISceneActivationStateForegroundActive &&
+            windowScene.activationState != UISceneActivationStateForegroundInactive) continue;
+
+        for (UIWindow *window in windowScene.windows) {
+            if (window.hidden || window.alpha <= 0.01) continue;
             if (window.isKeyWindow) return window;
-        if (windowScene.windows.count) return windowScene.windows.firstObject;
+            if (!fallback || window.windowLevel > fallback.windowLevel) fallback = window;
+        }
     }
-    return nil;
+
+    // Compatibility fallback for games that do not expose their window through
+    // connectedScenes at the moment the tweak starts.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    for (UIWindow *window in application.windows) {
+        if (window.hidden || window.alpha <= 0.01) continue;
+        if (window.isKeyWindow) return window;
+        if (!fallback || window.windowLevel > fallback.windowLevel) fallback = window;
+    }
+#pragma clang diagnostic pop
+    return fallback;
 }
 
 - (void)attach {
-    if (g_fab.superview) {
-        [g_fab.superview bringSubviewToFront:g_fab];
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self attach]; });
         return;
     }
+
     UIWindow *window = [self findWindow];
     if (!window) {
-        if (g_attachAttempts++ < 60) {
+        if (g_attachAttempts++ < 120) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
                            dispatch_get_main_queue(), ^{ [self attach]; });
         }
-        ZakaLog(@"[ui] waiting for active UIWindowScene");
+        ZakaLog(@"[ui] no visible app window yet (attempt %ld)", (long)g_attachAttempts);
         return;
     }
     g_win = window;
+
+    // Re-parent if Unity replaced its UIWindow after launch.
+    if (g_fab.superview != window) {
+        [g_fab removeFromSuperview];
+    } else {
+        [window bringSubviewToFront:g_fab];
+        return;
+    }
 
     if (!g_fab) {
         CGRect bounds = window.bounds;
@@ -89,7 +124,7 @@ static NSInteger g_attachAttempts = 0;
         g_fab.layer.borderColor = [UIColor colorWithRed:0.15 green:0.85 blue:0.75 alpha:1].CGColor;
         g_fab.backgroundColor = [UIColor colorWithWhite:0 alpha:0.65];
         g_fab.titleLabel.font = [UIFont boldSystemFontOfSize:20];
-        [g_fab setTitle:@"Z" forState:UIControlStateNormal];
+        [g_fab setTitle:@"E" forState:UIControlStateNormal];
         [g_fab setTitleColor:[UIColor colorWithRed:0.15 green:0.95 blue:0.8 alpha:1]
                     forState:UIControlStateNormal];
         [g_fab addTarget:self action:@selector(togglePanel) forControlEvents:UIControlEventTouchUpInside];
@@ -98,8 +133,10 @@ static NSInteger g_attachAttempts = 0;
         [g_fab addGestureRecognizer:pan];
     }
     [window addSubview:g_fab];
+    g_fab.layer.zPosition = 1000000;
     [window bringSubviewToFront:g_fab];
-    ZakaLog(@"[ui] menu attached");
+    ZakaLog(@"[ui] E button attached to window: %@ (level %.1f)",
+            NSStringFromClass(window.class), window.windowLevel);
 }
 
 - (void)onPan:(UIPanGestureRecognizer *)gesture {
@@ -276,6 +313,12 @@ static NSInteger g_attachAttempts = 0;
             ZakaCoreStart();
 #if ZAKA_BUILTIN_MENU
             [[ZakaMenuController shared] attach];
+            // Keep checking briefly because Unity can replace/create its
+            // presentation window after the initial launch sequence.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                [[ZakaMenuController shared] attach];
+            });
 #endif
         });
     }
