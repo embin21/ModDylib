@@ -1,13 +1,10 @@
 //
 //  ZakaCore.h — Mercs of Vanta (com.ssgamer.mercsofvanta) mod core
-//  Target: Unity IL2CPP, arm64, iOS 15+
-//
-#ifndef ZakaCore_h
+//  Target: Unity IL2CPP, arm64, iOS #ifndef ZakaCore_h
 #define ZakaCore_h
 
 #include <stdbool.h>
 
-// Chỉ khai báo extern, không được gán giá trị (dấu =) ở đây
 extern bool g_GodMode;
 extern bool g_DamageHack;
 extern bool g_InstantKill;
