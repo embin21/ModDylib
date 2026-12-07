@@ -11,7 +11,7 @@
 
 extern void MSHookFunction(void *symbol, void *replace, void **result);
 
-/* ---------------- globals xuất ra cho menu ---------------- */
+/* ---------------- globals ---------------- */
 bool  g_GodMode         = false;
 bool  g_DamageHack      = false;
 bool  g_InstantKill     = false;
@@ -68,37 +68,35 @@ void *ZakaRva(unsigned int rva) {
     return b ? (void *)(uintptr_t)(b + rva) : NULL;
 }
 
-/* ---------------- HOOKS CHỨC NĂNG ---------------- */
+/* ---------------- HOOKS ---------------- */
 
-// 1. Tốc độ chạy của Hero
+// 1. Speed Hack
 static void (*orig_HeroSpeed)(void* instance, float speed);
 static void hook_HeroSpeed(void* instance, float speed) {
     if (g_SpeedHack && instance != NULL) speed *= 3.0f;
     orig_HeroSpeed(instance, speed);
 }
 
-// 2. Tốc độ chạy của Quái (Làm chậm)
 static void (*orig_QuaiSpeed)(void* instance, float speed);
 static void hook_QuaiSpeed(void* instance, float speed) {
     if (g_SpeedHack && instance != NULL) speed *= 0.5f;
     orig_QuaiSpeed(instance, speed);
 }
 
-// 3. Tốc độ tính toán từ Joystick
 static void (*orig_CapNhatTocDo)(void* instance, float chiSo);
 static void hook_CapNhatTocDo(void* instance, float chiSo) {
     if (g_SpeedHack && instance != NULL) chiSo *= 3.0f;
     orig_CapNhatTocDo(instance, chiSo);
 }
 
-// 4. Tốc độ đánh (Animation)
+// 2. Attack Speed
 static void (*orig_AttackSpeed)(void* instance, float heSo);
 static void hook_AttackSpeed(void* instance, float heSo) {
     if (g_AttackSpeedHack && instance != NULL) heSo *= 3.0f;
     orig_AttackSpeed(instance, heSo);
 }
 
-// 5. Damage/GodMode (Dùng mảng target cũ)
+// 3. Damage & God Mode
 #define MAXSLOT 8
 static void (*orig_dmg[MAXSLOT])(void *, float, void *, void *, void *);
 static float ScaleIncoming(float d) {
@@ -196,8 +194,7 @@ static void *ZakaThread(void *arg) {
     (void)arg;
     for (int i = 0; i < 240; i++) {
         if (ResolveApi() && p_domain_get() != NULL) {
-            // InstallHooks();
-            (void)InstallHooks; // Dòng này để "lừa" trình biên dịch, không gây lỗi nữa
+            InstallHooks(); // Đã bật lại để Hook game
             return NULL;
         }
         usleep(500 * 1000);
