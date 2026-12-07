@@ -19,13 +19,26 @@ jobs:
       - name: Setup Dumper
         run: |
           unzip -q dumper.zip -d dumper
-          find dumper -type f -name "Il2CppDumper" -exec chmod +x {} \;
+          echo "--- DANH SÁCH FILE SAU KHI GIẢI NÉN ---"
+          ls -R dumper
 
       - name: Run Dumper
         run: |
-          DUMPER=$(find dumper -type f -name "Il2CppDumper" | head -n 1)
-          echo "Đang chạy: $DUMPER"
-          $DUMPER UnityFramework global-metadata.dat ./output
+          # Tìm file thực thi hoặc file .dll
+          DUMPER_BIN=$(find dumper -type f -name "Il2CppDumper" | head -n 1)
+          DUMPER_DLL=$(find dumper -type f -name "Il2CppDumper.dll" | head -n 1)
+
+          if [ -n "$DUMPER_BIN" ]; then
+            echo "Đang chạy file thực thi: $DUMPER_BIN"
+            chmod +x "$DUMPER_BIN"
+            "$DUMPER_BIN" UnityFramework global-metadata.dat ./output
+          elif [ -n "$DUMPER_DLL" ]; then
+            echo "Đang chạy qua dotnet: $DUMPER_DLL"
+            dotnet "$DUMPER_DLL" UnityFramework global-metadata.dat ./output
+          else
+            echo "LỖI: Không tìm thấy file Il2CppDumper nào!"
+            exit 1
+          fi
 
       - name: Upload Result
         uses: actions/upload-artifact@v4
