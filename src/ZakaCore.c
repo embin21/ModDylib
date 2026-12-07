@@ -16,14 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 // Hàm ghi log ra file trong thư mục Documents của app
-static void log_dmg(const char* msg, float d) {
-    const char *home = getenv("HOME");
-    if (!home) return;
-    char path[256];
-    snprintf(path, sizeof(path), "%s/Documents/zaka_dmg.log", home);
-    FILE *f = fopen(path, "a");
-    if (f) { fprintf(f, "%s: %.2f\n", msg, d); fclose(f); }
-}
+
 
 /* substrate: khai báo tay để file này còn compile standalone khi test cú pháp */
 extern void MSHookFunction(void *symbol, void *replace, void **result);
