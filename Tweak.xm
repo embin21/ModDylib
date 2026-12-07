@@ -4,52 +4,45 @@
 #import <stdarg.h>
 #import <substrate.h>
 #import <dlfcn.h>
+#import <sys/sysctl.h>
 
 #include "src/ZakaCore.h"
 
-// Khai báo biến
-extern bool g_GodMode;
-extern bool g_DamageHack;
-extern bool g_InstantKill;
-extern bool g_SpeedHack;
-extern bool g_AttackSpeedHack;
-extern bool g_BypassAntiDebug;
-extern float g_DamageMul;
-extern int ZakaHookCount(void);
-extern const char *ZakaLastError(void);
-extern unsigned long ZakaUnityBase(void);
-extern void ZakaCoreStart(void);
+#define ZAKA_BUILTIN_MENU   1
+#define ZAKA_MENU_TITLE     @"EMPTY"
+#define ZAKA_MENU_CRE       @"Cre : Telegram @ipkill_21"
 
-// Anti-debug
+// --- ANTI-DEBUG ---
 static int (*orig_ptrace)(int, int, void*, int);
 static int hk_ptrace(int req, int pid, void* addr, int data) {
     if (!orig_ptrace) return 0;
-    if (g_BypassAntiDebug && req == 31) return 0;
+    if (g_BypassAntiDebug && req == 31) return 0; // 31 = PT_DENY_ATTACH
     return orig_ptrace(req, pid, addr, data);
 }
 
-// Log
+// --- LOG ---
 static void ZakaLog(NSString *fmt, ...) {
     va_list ap; va_start(ap, fmt);
     NSString *msg = [[NSString alloc] initWithFormat:fmt arguments:ap];
     va_end(ap);
     NSLog(@"[Zaka] %@", msg);
-    NSString *docDir = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
-    if (!docDir) return;
-    NSString *path = [docDir stringByAppendingPathComponent:@"zaka.log"];
+    NSString *dir = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+    NSString *path = [dir stringByAppendingPathComponent:@"zaka.log"];
     NSString *line = [msg stringByAppendingString:@"\n"];
     NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:path];
     if (!fh) [line writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
     else { [fh seekToEndOfFile]; [fh writeData:[line dataUsingEncoding:NSUTF8StringEncoding]]; [fh closeFile]; }
 }
 
-// UI
-static UIWindow *g_win = nil;
-static UIView *g_panel = nil;
-static UIButton *g_fab = nil;
-static UISwitch *g_swGod = nil, *g_swDmg = nil, *g_swKill = nil, *g_swDbg = nil;
-static UILabel *g_lblState = nil;
-static UIButton *g_mulBtn = nil;
+// --- MENU ---
+#if ZAKA_BUILTIN_MENU
+
+static UIWindow      *g_win   = nil;
+static UIView        *g_panel = nil;
+static UIButton      *g_fab   = nil;
+static UISwitch      *g_swGod = nil, *g_swDmg = nil, *g_swKill = nil, *g_swDbg = nil;
+static UILabel       *g_lblState = nil;
+static UIButton      *g_mulBtn = nil;
 
 @interface ZakaMenuController : NSObject
 + (instancetype)shared;
@@ -83,23 +76,16 @@ static UIButton *g_mulBtn = nil;
         for (UIWindow *w in ws.windows) if (w.isKeyWindow) return w;
         if (ws.windows.count) return ws.windows.firstObject;
     }
-    return nil;
+    return nil; // Đã fix lỗi deprecated iOS 26
 }
 
 - (void)attach {
     if (g_fab && g_fab.superview) { [g_fab.superview bringSubviewToFront:g_fab]; return; }
-    
-    // Tạo một UIWindow mới tinh, đè lên trên cùng
-    if (!g_win) {
-        g_win = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
-        g_win.windowLevel = UIWindowLevelAlert + 1; // Đảm bảo luôn nổi lên trên
-        g_win.backgroundColor = [UIColor clearColor];
-        g_win.rootViewController = [[UIViewController alloc] init];
-        g_win.rootViewController.view.backgroundColor = [UIColor clearColor];
-        [g_win makeKeyAndVisible];
-    }
-    
-    CGRect b = g_win.bounds;
+    UIWindow *w = [self findWindow];
+    if (!w) { return; }
+    g_win = w;
+
+    CGRect b = w.bounds;
     if (!g_fab) {
         g_fab = [UIButton buttonWithType:UIButtonTypeCustom];
         g_fab.frame = CGRectMake(b.size.width - 62, 120, 46, 46);
@@ -114,9 +100,8 @@ static UIButton *g_mulBtn = nil;
         UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onPan:)];
         [g_fab addGestureRecognizer:pan];
     }
-    
-    [g_win.rootViewController.view addSubview:g_fab];
-    [g_win.rootViewController.view bringSubviewToFront:g_fab];
+    [w addSubview:g_fab];
+    [w bringSubviewToFront:g_fab];
 }
 
 - (void)onPan:(UIPanGestureRecognizer *)g {
@@ -151,7 +136,7 @@ static UIButton *g_mulBtn = nil;
     g_panel.hidden = YES;
 
     UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(0, 10, W, 24)];
-    title.text = @"EMPTY"; title.textAlignment = NSTextAlignmentCenter;
+    title.text = ZAKA_MENU_TITLE; title.textAlignment = NSTextAlignmentCenter;
     title.font = [UIFont boldSystemFontOfSize:17]; title.textColor = UIColor.whiteColor;
     [g_panel addSubview:title];
 
@@ -160,13 +145,14 @@ static UIButton *g_mulBtn = nil;
     sub.font = [UIFont systemFontOfSize:11]; sub.textColor = [UIColor lightGrayColor];
     [g_panel addSubview:sub];
 
-    g_swGod  = [self sw:62  on:g_GodMode tag:1];
-    g_swDmg  = [self sw:100 on:g_DamageHack tag:2];
-    g_swKill = [self sw:138 on:g_SpeedHack tag:3]; 
+    // Đã cập nhật 4 nút theo RVA mới
+    g_swGod  = [self sw:62  on:g_GodMode      tag:1];
+    g_swDmg  = [self sw:100 on:g_DamageHack   tag:2];
+    g_swKill = [self sw:138 on:g_SpeedHack    tag:3]; 
     g_swDbg  = [self sw:176 on:g_AttackSpeedHack tag:4];
     
     [g_panel addSubview:[self row:@"God mode"          y:62]];
-    [g_panel addSubview:[self row:@"Damage Hack"       y:100]];
+    [g_panel addSubview:[self row:@"Damage x10"        y:100]];
     [g_panel addSubview:[self row:@"Speed & Slow"      y:138]];
     [g_panel addSubview:[self row:@"Attack Speed x3"   y:176]];
     [g_panel addSubview:g_swGod]; [g_panel addSubview:g_swDmg];
@@ -189,11 +175,11 @@ static UIButton *g_mulBtn = nil;
     [g_panel addSubview:g_lblState];
 
     UILabel *cre = [[UILabel alloc] initWithFrame:CGRectMake(0, H - 26, W, 18)];
-    cre.text = @"Cre : Telegram @ipkill_21"; cre.textAlignment = NSTextAlignmentCenter;
+    cre.text = ZAKA_MENU_CRE; cre.textAlignment = NSTextAlignmentCenter;
     cre.font = [UIFont systemFontOfSize:11]; cre.textColor = [UIColor lightGrayColor];
     [g_panel addSubview:cre];
 
-   [g_win.rootViewController.view addSubview:g_panel];
+    [w addSubview:g_panel];
 }
 
 - (void)togglePanel {
@@ -227,19 +213,25 @@ static UIButton *g_mulBtn = nil;
     [self syncSwitches];
 }
 @end
+#endif
 
 %ctor {
     @autoreleasepool {
-        ZakaLog(@"[v1] loaded. Waiting for Unity...");
-        
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            ZakaLog(@"[v1] Base Unity now: 0x%lx", ZakaUnityBase());
-            void *pt = dlsym(RTLD_DEFAULT, "ptrace");
-            if (pt) MSHookFunction(pt, (void *)hk_ptrace, (void **)&orig_ptrace);
-            ZakaCoreStart();
-            [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *t) {
+        ZakaLog(@"[v1] loaded. base UnityFramework = 0x%lx", ZakaUnityBase());
+
+        void *pt = dlsym(RTLD_DEFAULT, "ptrace");
+        if (pt) MSHookFunction(pt, (void *)hk_ptrace, (void **)&orig_ptrace);
+
+        ZakaCoreStart();
+
+#if ZAKA_BUILTIN_MENU
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            [[ZakaMenuController shared] attach];
+            [NSTimer scheduledTimerWithTimeInterval:2.0 repeats:YES block:^(NSTimer *t) {
                 [[ZakaMenuController shared] attach];
             }];
         });
+#endif
     }
 }
