@@ -165,6 +165,21 @@ static int HookAllOverloads(Il2CppClass *k, const char *meth,
     return installed;
 }
 
+
+
+/* ---------------- cấu hình target ----------------
+   Tên lấy từ metadata bản 4.054, namespace rỗng (global) nên truyền "".  */
+typedef struct { const char *cls; const char *meth; int god; } ZakaTarget;
+static const ZakaTarget kTargets[] = {
+    /* damage vào quái -> buff damage / one-hit */
+    { "QuaiGameplay",                "NhanSatThuong", 0 },
+    /* damage vào phe mình -> god mode */
+    { "HeroChiSoGameplay",           "NhanSatThuong", 1 },
+    { "LinhDanhThueChiSoGameplay",   "NhanSatThuong", 1 },
+    { "LinhDauTruongOnlineGameplay", "NhanSatThuong", 1 },
+    { "TestMucTieuBatTuGameplay",    "NhanSatThuong", 1 },
+};
+
 static void InstallHooks(void) {
     Il2CppDomain *dom = p_domain_get();
     if (!dom) return;
@@ -204,19 +219,6 @@ static void InstallHooks(void) {
     if (total > 0) snprintf(g_err, sizeof(g_err), "OK: %d hook", total);
     else           snprintf(g_err, sizeof(g_err), "khong tim thay class/method");
 }
-
-/* ---------------- cấu hình target ----------------
-   Tên lấy từ metadata bản 4.054, namespace rỗng (global) nên truyền "".  */
-typedef struct { const char *cls; const char *meth; int god; } ZakaTarget;
-static const ZakaTarget kTargets[] = {
-    /* damage vào quái -> buff damage / one-hit */
-    { "QuaiGameplay",                "NhanSatThuong", 0 },
-    /* damage vào phe mình -> god mode */
-    { "HeroChiSoGameplay",           "NhanSatThuong", 1 },
-    { "LinhDanhThueChiSoGameplay",   "NhanSatThuong", 1 },
-    { "LinhDauTruongOnlineGameplay", "NhanSatThuong", 1 },
-    { "TestMucTieuBatTuGameplay",    "NhanSatThuong", 1 },
-};
 /* ---------------- vòng khởi động ---------------- */
 static void *ZakaThread(void *arg) {
     (void)arg;
