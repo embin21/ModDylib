@@ -7,7 +7,7 @@
 #import <mach-o/dyld.h>
 
 // ==========================================
-// PHẦN 1: BYPASS (GIỮ NGUYÊN)
+// PHẦN 1: BYPASS
 // ==========================================
 static int (*orig_ptrace)(int request, int pid, void *addr, int data);
 static int hook_ptrace(int request, int pid, void *addr, int data) {
@@ -38,7 +38,6 @@ static const char* hook_dyld_get_image_name(uint32_t image_index) {
 // PHẦN 2: MENU XUYÊN THẤU + HỖ TRỢ XOAY NGANG
 // ==========================================
 
-// 1. Tạo ViewController riêng để ép xoay ngang
 @interface TweakRootVC : UIViewController
 @end
 @implementation TweakRootVC
@@ -46,7 +45,6 @@ static const char* hook_dyld_get_image_name(uint32_t image_index) {
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations { return UIInterfaceOrientationMaskAll; }
 @end
 
-// 2. Tạo Window xuyên thấu
 static UIButton *g_fab = nil;
 static UIView *g_panel = nil;
 
@@ -55,11 +53,13 @@ static UIView *g_panel = nil;
 @implementation PassthroughWindow
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
     if (g_fab && !g_fab.hidden) {
-        CGPoint p = [g_fab convertPoint:point fromWindow:self];
+        // Sửa lỗi: Dùng fromView:nil thay vì fromWindow:self
+        CGPoint p = [g_fab convertPoint:point fromView:nil]; 
         if ([g_fab pointInside:p withEvent:event]) return YES;
     }
     if (g_panel && !g_panel.hidden) {
-        CGPoint p = [g_panel convertPoint:point fromWindow:self];
+        // Sửa lỗi: Dùng fromView:nil thay vì fromWindow:self
+        CGPoint p = [g_panel convertPoint:point fromView:nil];
         if ([g_panel pointInside:p withEvent:event]) return YES;
     }
     return NO; 
@@ -99,18 +99,16 @@ static PassthroughWindow *g_win = nil;
         g_win = [[PassthroughWindow alloc] initWithWindowScene:scene];
         g_win.windowLevel = UIWindowLevelAlert + 1;
         g_win.backgroundColor = [UIColor clearColor];
-        // Sử dụng TweakRootVC thay vì UIViewController thường
         g_win.rootViewController = [[TweakRootVC alloc] init];
         g_win.rootViewController.view.backgroundColor = [UIColor clearColor];
         [g_win makeKeyAndVisible];
     }
     
     if (!g_fab) {
-        // Tính toán lại tọa độ cho màn hình ngang
         CGRect screenBounds = g_win.bounds;
         CGFloat fabSize = 50;
         g_fab = [UIButton buttonWithType:UIButtonTypeCustom];
-        // Đặt ở góc phải trên cùng, nhưng né tai thỏ (notch) một chút
+        // Đặt ở góc phải trên cùng
         g_fab.frame = CGRectMake(screenBounds.size.width - 80, 40, fabSize, fabSize);
         
         g_fab.backgroundColor = [UIColor colorWithRed:0.1 green:0.1 blue:0.1 alpha:0.8];
