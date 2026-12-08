@@ -8,7 +8,7 @@ jobs:
       - name: Download Files
         run: |
           curl -L --retry 5 "https://files.catbox.moe/mzmz05" -o UnityFramework
-          curl -L --retry 5 "https://files.catbox.moe/dcukm2.dat" -o global-metadata.dat
+          curl -L --retry 5 "https://files.catbox.moe/gt4x6s.dat" -o global-metadata.dat
           curl -L --retry 5 "https://files.catbox.moe/0x93o6.zip" -o dumper.zip
 
       - name: Setup .NET Runtime
