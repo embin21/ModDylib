@@ -114,9 +114,8 @@ static NSInteger g_attachAttempts = 0;
         return candidate;
     }
 #pragma clang diagnostic pop
-    ZakaLog(@"[ui] no UIWindow found: scenes=%lu legacyWindows=%lu",
-            (unsigned long)application.connectedScenes.count,
-            (unsigned long)application.windows.count);
+    ZakaLog(@"[ui] no UIWindow found: scenes=%lu",
+            (unsigned long)application.connectedScenes.count);
     return nil;
 }
 
