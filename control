@@ -1,9 +1,0 @@
-Package: com.zaka.mercsofvanta
-Name: ZakaMOV
-Version: 1.0.0
-Architecture: iphoneos-arm64
-Description: Mod menu (God / Damage xN / One-hit) cho Mercs of Vanta 4.054 - Unity IL2CPP
-Maintainer: Zaka
-Author: Zaka
-Section: Tweaks
-Depends: mobilesubstrate
