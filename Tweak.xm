@@ -103,7 +103,7 @@ static NSInteger g_currentTab = 0;
     [g_menuPanel addSubview:sidebar];
     
     UILabel *logo = [[UILabel alloc] initWithFrame:CGRectMake(15, 20, sidebarW-30, 30)];
-    logo.text = @"MadeByBin";
+    logo.text = @"Made By Empty @TG: Ipkill_21";
     logo.textColor = [UIColor whiteColor];
     logo.font = [UIFont boldSystemFontOfSize:20];
     [sidebar addSubview:logo];
@@ -118,7 +118,7 @@ static NSInteger g_currentTab = 0;
         [btn setTitle:tabs[i] forState:UIControlStateNormal];
         [btn setTitleColor:[UIColor lightGrayColor] forState:UIControlStateNormal];
         btn.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-        btn.titleEdgeInsets = UIEdgeInsetsMake(0, 15, 0, 0);
+        
         btn.tag = i;
         [btn addTarget:self action:@selector(tabSelected:) forControlEvents:UIControlEventTouchUpInside];
         [sidebar addSubview:btn];
