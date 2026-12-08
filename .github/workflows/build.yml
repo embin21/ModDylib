@@ -1,67 +1,74 @@
-name: Build Empty Tweak Ubuntu
-on: [push, workflow_dispatch]
+name: Build CFLBypass Dylib (Ubuntu)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-      - name: Install Dependencies
+      - name: Install Ubuntu build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y make git curl wget unzip xz-utils libssl-dev libxml2-dev libbz2-dev liblzma-dev fakeroot dpkg
-          curl -L https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64 -o /usr/local/bin/ldid
-          chmod +x /usr/local/bin/ldid
+          sudo apt-get install -y \
+            build-essential \
+            clang \
+            lld \
+            make \
+            perl \
+            git \
+            curl \
+            unzip \
+            xz-utils \
+            ldid
 
-      - name: Setup Theos Manually
+      - name: Clone Theos
         run: |
-          export THEOS=$GITHUB_WORKSPACE/theos
-          rm -rf $THEOS
-          mkdir -p $THEOS
-          
-          # 1. Tải Theos
-          git clone --depth 1 https://github.com/theos/theos.git $THEOS
-          
-          # 2. Tải SDKs
-          curl -L https://github.com/theos/sdks/archive/refs/heads/master.zip -o sdks.zip
-          unzip -q sdks.zip -d /tmp
-          mv /tmp/sdks-master $THEOS/sdks
-          rm sdks.zip
-          
-          # 3. Tải Toolchain (Thêm || true để không làm sập script)
-          mkdir -p $THEOS/toolchain/linux/iphone
-          echo "Đang tải Toolchain..."
-          curl -L -O https://github.com/theos/toolchain/releases/download/linux-20221113/toolchain_linux_x86_64.tar.xz || true
-          
-          # Kiểm tra xem file có phải là tar.xz hợp lệ không
-          if ! tar -tf toolchain_linux_x86_64.tar.xz > /dev/null 2>&1; then
-              echo "Link lỗi, đang thử tải lại bằng link dự phòng..."
-              curl -L https://github.com/theos/toolchain/releases/download/linux-20221113/toolchain_linux_x86_64.tar.xz -o toolchain_linux_x86_64.tar.xz || true
-          fi
-          
-          tar -xf toolchain_linux_x86_64.tar.xz -C $THEOS/toolchain/linux/iphone --strip-components=1
-          rm toolchain_linux_x86_64.tar.xz
-          
-          echo "THEOS=$THEOS" >> $GITHUB_ENV
-          echo "$THEOS/bin" >> $GITHUB_PATH
+          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
 
-      - name: Build Tweak
+      - name: Setup iOS SDK
+        env:
+          IOS_SDK_URL: ${{ secrets.IOS_SDK_URL }}
+        run: |
+          mkdir -p "$HOME/theos/sdks"
+          if [ -d "sdks" ]; then
+            cp -R sdks/* "$HOME/theos/sdks/"
+          fi
+          if [ -n "$IOS_SDK_URL" ]; then
+            curl -fsSL "$IOS_SDK_URL" -o /tmp/sdk_archive
+            case "$IOS_SDK_URL" in
+              *.zip) unzip -q /tmp/sdk_archive -d "$HOME/theos/sdks/" ;;
+              *) tar -xf /tmp/sdk_archive -C "$HOME/theos/sdks/" ;;
+            esac
+          fi
+          find "$HOME/theos/sdks" -maxdepth 2 -name "*.sdk"
+          test -n "$(find "$HOME/theos/sdks" -maxdepth 2 -name "*.sdk")"
+
+      - name: Build arm64 dylib
+        env:
+          THEOS: ${{ runner.env.HOME }}/theos
+          THEOS_DEVICE_IP: 127.0.0.1
         run: |
           make clean
-          make package DEBUG=0 FINALPACKAGE=1
+          make -j$(nproc)
 
-      - name: Extract Dylib
+      - name: Sign and export artifact
         run: |
-          mkdir -p extracted
-          dpkg-deb -x packages/*.deb extracted/ || true
-          find extracted -name "*.dylib" -exec cp {} . \;
+          DYLIB_FILE=$(find .theos/obj -name "CFLBypass.dylib" | head -n 1)
+          test -f "$DYLIB_FILE"
+          ldid -S "$DYLIB_FILE"
+          cp "$DYLIB_FILE" ./CFLBypass.dylib
+          ls -lh ./CFLBypass.dylib
 
-      - name: Upload Deb and Dylib
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EmptyTweak-Outputs
-          path: |
-            packages/*.deb
-            *.dylib
+          name: CFLBypass-dylib-ubuntu
+          path: CFLBypass.dylib
