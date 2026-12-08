@@ -15,6 +15,25 @@ static void ZakaLog(NSString *fmt, ...) {
     NSString *msg = [[NSString alloc] initWithFormat:fmt arguments:ap];
     va_end(ap);
     NSLog(@"[Zaka] %@", msg);
+    @autoreleasepool {
+        NSString *documents = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+        if (documents.length == 0) return;
+        NSString *directory = [documents stringByAppendingPathComponent:@"ZakaMenu"];
+        NSString *path = [directory stringByAppendingPathComponent:@"zaka.log"];
+        NSError *error = nil;
+        [[NSFileManager defaultManager] createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:&error];
+        if (error) NSLog(@"[Zaka] log directory error: %@", error);
+        NSData *data = [[msg stringByAppendingString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding];
+        NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:path];
+        if (handle) {
+            @try { [handle seekToEndOfFile]; [handle writeData:data]; }
+            @catch (NSException *exception) { NSLog(@"[Zaka] log write exception: %@", exception); }
+            @finally { [handle closeFile]; }
+        } else {
+            [data writeToFile:path options:NSDataWritingAtomic error:&error];
+            if (error) NSLog(@"[Zaka] log file error: %@", error);
+        }
+    }
 }
 
 #if ZAKA_BUILTIN_MENU
@@ -71,33 +90,34 @@ static NSInteger g_attachAttempts = 0;
 
 - (UIWindow *)findWindow {
     UIApplication *application = UIApplication.sharedApplication;
-    UIWindow *fallback = nil;
-
-    // First choice: key window belonging to the foreground scene.
     for (UIScene *scene in application.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class]) continue;
         UIWindowScene *windowScene = (UIWindowScene *)scene;
-        if (windowScene.activationState != UISceneActivationStateForegroundActive &&
-            windowScene.activationState != UISceneActivationStateForegroundInactive) continue;
-
-        for (UIWindow *window in windowScene.windows) {
-            if (window.hidden || window.alpha <= 0.01) continue;
-            if (window.isKeyWindow) return window;
-            if (!fallback || window.windowLevel > fallback.windowLevel) fallback = window;
+        if (windowScene.windows.count > 0) {
+            UIWindow *candidate = windowScene.windows.firstObject;
+            ZakaLog(@"[ui] scene=%@ state=%ld windows=%lu first=%@ hidden=%d alpha=%.2f key=%d",
+                    NSStringFromClass(scene.class), (long)windowScene.activationState,
+                    (unsigned long)windowScene.windows.count,
+                    NSStringFromClass(candidate.class), candidate.hidden,
+                    candidate.alpha, candidate.isKeyWindow);
+            return candidate;
         }
     }
-
-    // Compatibility fallback for games that do not expose their window through
-    // connectedScenes at the moment the tweak starts.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    for (UIWindow *window in application.windows) {
-        if (window.hidden || window.alpha <= 0.01) continue;
-        if (window.isKeyWindow) return window;
-        if (!fallback || window.windowLevel > fallback.windowLevel) fallback = window;
+    if (application.windows.count > 0) {
+        UIWindow *candidate = application.windows.firstObject;
+        ZakaLog(@"[ui] legacy windows fallback: count=%lu first=%@ hidden=%d alpha=%.2f key=%d",
+                (unsigned long)application.windows.count,
+                NSStringFromClass(candidate.class), candidate.hidden,
+                candidate.alpha, candidate.isKeyWindow);
+        return candidate;
     }
 #pragma clang diagnostic pop
-    return fallback;
+    ZakaLog(@"[ui] no UIWindow found: scenes=%lu legacyWindows=%lu",
+            (unsigned long)application.connectedScenes.count,
+            (unsigned long)application.windows.count);
+    return nil;
 }
 
 - (void)attach {
@@ -105,7 +125,7 @@ static NSInteger g_attachAttempts = 0;
         dispatch_async(dispatch_get_main_queue(), ^{ [self attach]; });
         return;
     }
-
+    ZakaLog(@"[ui] attach entered on main thread; attempt=%ld", (long)g_attachAttempts + 1);
     UIWindow *window = [self findWindow];
     if (!window) {
         if (g_attachAttempts++ < 120) {
@@ -115,10 +135,12 @@ static NSInteger g_attachAttempts = 0;
         ZakaLog(@"[ui] no visible app window yet (attempt %ld)", (long)g_attachAttempts);
         return;
     }
+    if (g_win != window) {
+        ZakaLog(@"[ui] selected window changed: %@ -> %@",
+                g_win ? NSStringFromClass(g_win.class) : @"(nil)",
+                NSStringFromClass(window.class));
+    }
     g_win = window;
-
-    // Persistent on-screen diagnostic: proves the constructor ran and this
-    // specific visible UIWindow was found. It does not depend on UIKit alerts.
     if (!g_diagLabel) {
         g_diagLabel = [[UILabel alloc] initWithFrame:CGRectMake(12, 48, 260, 28)];
         g_diagLabel.backgroundColor = [UIColor colorWithRed:0 green:0.35 blue:0.12 alpha:0.88];
@@ -136,15 +158,14 @@ static NSInteger g_attachAttempts = 0;
     }
     g_diagLabel.frame = CGRectMake(12, 48, MIN(260, MAX(180, window.bounds.size.width - 24)), 28);
     [window bringSubviewToFront:g_diagLabel];
-
-    // Re-parent if Unity replaced its UIWindow after launch.
+    ZakaLog(@"[ui] diagnostic label attached; bounds=%.1fx%.1f", window.bounds.size.width, window.bounds.size.height);
     if (g_fab.superview != window) {
         [g_fab removeFromSuperview];
     } else {
         [window bringSubviewToFront:g_fab];
+        ZakaLog(@"[ui] E already attached; brought to front");
         return;
     }
-
     if (!g_fab) {
         CGRect bounds = window.bounds;
         g_fab = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -155,18 +176,16 @@ static NSInteger g_attachAttempts = 0;
         g_fab.backgroundColor = [UIColor colorWithWhite:0 alpha:0.65];
         g_fab.titleLabel.font = [UIFont boldSystemFontOfSize:20];
         [g_fab setTitle:@"E" forState:UIControlStateNormal];
-        [g_fab setTitleColor:[UIColor colorWithRed:0.15 green:0.95 blue:0.8 alpha:1]
-                    forState:UIControlStateNormal];
+        [g_fab setTitleColor:[UIColor colorWithRed:0.15 green:0.95 blue:0.8 alpha:1] forState:UIControlStateNormal];
         [g_fab addTarget:self action:@selector(togglePanel) forControlEvents:UIControlEventTouchUpInside];
-        UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self
-                                                                              action:@selector(onPan:)];
+        UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onPan:)];
         [g_fab addGestureRecognizer:pan];
     }
     [window addSubview:g_fab];
+    ZakaLog(@"[ui] addSubview(E) completed; E.superview=%@", NSStringFromClass(g_fab.superview.class));
     g_fab.layer.zPosition = 1000000;
     [window bringSubviewToFront:g_fab];
-    ZakaLog(@"[ui] E button attached to window: %@ (level %.1f)",
-            NSStringFromClass(window.class), window.windowLevel);
+    ZakaLog(@"[ui] E button attached to window: %@ (level %.1f)", NSStringFromClass(window.class), window.windowLevel);
 }
 
 - (void)onPan:(UIPanGestureRecognizer *)gesture {
