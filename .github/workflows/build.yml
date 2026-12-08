@@ -12,7 +12,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y make git curl wget unzip xz-utils libssl-dev libxml2-dev libbz2-dev liblzma-dev fakeroot dpkg
-          # Tải ldid trực tiếp
+          # Tải ldid
           curl -L https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64 -o /usr/local/bin/ldid
           chmod +x /usr/local/bin/ldid
 
@@ -22,18 +22,26 @@ jobs:
           rm -rf $THEOS
           mkdir -p $THEOS
           
-          # Tải Theos
+          # 1. Tải Theos
           git clone --depth 1 https://github.com/theos/theos.git $THEOS
           
-          # Tải SDKs (Dùng ZIP để tránh bị chặn)
+          # 2. Tải SDKs
           curl -L https://github.com/theos/sdks/archive/refs/heads/master.zip -o sdks.zip
           unzip -q sdks.zip -d /tmp
           mv /tmp/sdks-master $THEOS/sdks
           rm sdks.zip
           
-          # Tải Toolchain (Link chuẩn 100% dành cho Linux)
+          # 3. Tự động tìm link tải Toolchain mới nhất
+          echo "Đang tìm link Toolchain..."
+          LATEST_TOOLCHAIN_URL=$(curl -s https://api.github.com/repos/theos/toolchain/releases | grep "browser_download_url.*linux_x86_64.tar.xz" | cut -d '"' -f 4 | head -n 1)
+          echo "Link tìm thấy: $LATEST_TOOLCHAIN_URL"
+          
           mkdir -p $THEOS/toolchain/linux/iphone
-          curl -L https://github.com/theos/toolchain/releases/download/linux-20221113/toolchain_linux_x86_64.tar.xz -o toolchain.tar.xz
+          curl -L "$LATEST_TOOLCHAIN_URL" -o toolchain.tar.xz
+          
+          # Kiểm tra xem file tải về có phải là file nén không
+          file toolchain.tar.xz
+          
           tar -xf toolchain.tar.xz -C $THEOS/toolchain/linux/iphone --strip-components=1
           rm toolchain.tar.xz
           
