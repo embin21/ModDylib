@@ -27,11 +27,15 @@ jobs:
             curl \
             unzip \
             xz-utils \
-            ldid
+            libplist-dev \
+            libssl-dev
 
-      - name: Clone Theos
+      - name: Install ldid (Linux x86_64)
         run: |
-          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
+          curl -fsSL "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus2/ldid_linux_x86_64" -o /usr/local/bin/ldid || \
+          curl -fsSL "https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64" -o /usr/local/bin/ldid
+          chmod +x /usr/local/bin/ldid
+          ldid -h || true
 
       - name: Setup iOS SDK
         env:
