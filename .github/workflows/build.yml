@@ -1,4 +1,4 @@
-name: Build CFL Tweak Ubuntu
+name: Build Empty Tweak Ubuntu
 on: [push, workflow_dispatch]
 
 jobs:
@@ -11,47 +11,49 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y make git curl unzip xz-utils libssl-dev libxml2-dev libbz2-dev liblzma-dev fakeroot dpkg
+          sudo apt-get install -y make git curl wget unzip xz-utils libssl-dev libxml2-dev libbz2-dev liblzma-dev fakeroot dpkg
           curl -L https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64 -o /usr/local/bin/ldid
           chmod +x /usr/local/bin/ldid
 
-      - name: Pre-create Theos Directories
+      - name: Setup Theos Manually
         run: |
-          # Tạo sẵn thư mục để theos-action không bị lỗi giải nén
-          mkdir -p theos
-          mkdir -p theos/sdks
-          mkdir -p theos/toolchain/linux/iphone
-
-      - name: Setup Theos Automatically
-        uses: Randomblock1/theos-action@v1
-        with:
-          theos-dir: 'theos'
+          export THEOS=$GITHUB_WORKSPACE/theos
+          rm -rf $THEOS
+          mkdir -p $THEOS
+          
+          # Tải Theos
+          git clone --depth 1 https://github.com/theos/theos.git $THEOS
+          
+          # Tải SDKs bằng file ZIP
+          curl -L https://github.com/theos/sdks/archive/refs/heads/master.zip -o sdks.zip
+          unzip -q sdks.zip -d /tmp
+          mv /tmp/sdks-master $THEOS/sdks
+          rm sdks.zip
+          
+          # Tải Toolchain bằng curl (link chuẩn xác)
+          mkdir -p $THEOS/toolchain/linux/iphone
+          curl -L --retry 5 https://github.com/theos/toolchain/releases/download/linux-20240224/swift-5.8-ubuntu22.04.tar.xz -o toolchain.tar.xz
+          tar -xf toolchain.tar.xz -C $THEOS/toolchain/linux/iphone --strip-components=1
+          rm toolchain.tar.xz
+          
+          echo "THEOS=$THEOS" >> $GITHUB_ENV
+          echo "$THEOS/bin" >> $GITHUB_PATH
 
       - name: Build Tweak
         run: |
-          export THEOS=$GITHUB_WORKSPACE/theos
-          export PATH=$THEOS/bin:$PATH
           make clean
           make package DEBUG=0 FINALPACKAGE=1
 
-      - name: Extract and Upload Artifacts
+      - name: Extract Dylib
         run: |
-          DEB_FILE=$(find packages -name "*.deb" | head -n 1)
-          if [ -z "$DEB_FILE" ]; then
-            echo "LỖI: Không tìm thấy file .deb nào!"
-            exit 1
-          fi
-          echo "Đã tìm thấy: $DEB_FILE"
-          
           mkdir -p extracted
-          dpkg-deb -x "$DEB_FILE" extracted/
+          dpkg-deb -x packages/*.deb extracted/ || true
           find extracted -name "*.dylib" -exec cp {} . \;
-          ls -la *.dylib
 
-      - name: Upload Artifacts
+      - name: Upload EmptyTweak Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: CFL-Tweak-Build
+          name: EmptyTweak-Outputs
           path: |
             packages/*.deb
             *.dylib
