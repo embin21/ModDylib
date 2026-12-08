@@ -21,6 +21,7 @@ static void ZakaLog(NSString *fmt, ...) {
 static UIWindow *g_win;
 static UIView *g_panel;
 static UIButton *g_fab;
+static UILabel *g_diagLabel;
 static UISwitch *g_swGod, *g_swDamage, *g_swKill, *g_swMove, *g_swAttack;
 static UILabel *g_lblState;
 static UIButton *g_damageButton, *g_moveButton, *g_attackButton;
@@ -50,35 +51,10 @@ static BOOL g_loadNoticeShown = NO;
 static NSInteger g_noticeAttempts = 0;
 
 - (void)showLoadConfirmation {
-    if (![NSThread isMainThread]) {
-        dispatch_async(dispatch_get_main_queue(), ^{ [self showLoadConfirmation]; });
-        return;
-    }
-    if (g_loadNoticeShown) return;
-
-    UIWindow *window = [self findWindow];
-    UIViewController *top = window.rootViewController;
-    while (top.presentedViewController) top = top.presentedViewController;
-
-    if (!window || !top || !top.view.window) {
-        if (g_noticeAttempts++ < 60) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
-                           dispatch_get_main_queue(), ^{ [self showLoadConfirmation]; });
-        }
-        ZakaLog(@"[diagnostic] constructor ran; waiting for a presentable view controller (%ld)", (long)g_noticeAttempts);
-        return;
-    }
-
-    g_loadNoticeShown = YES;
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"ZakaMOV Loaded"
-        message:@"The dylib constructor executed successfully. This confirms loading, not menu attachment."
-        preferredStyle:UIAlertControllerStyleAlert];
-    [top presentViewController:alert animated:YES completion:nil];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
-        if (alert.presentingViewController) [alert dismissViewControllerAnimated:YES completion:nil];
-    });
-    ZakaLog(@"[diagnostic] load confirmation displayed");
+    // Keep this diagnostic independent of UIAlertController: Unity games may
+    // not have a presentation controller that can safely display an alert.
+    ZakaLog(@"[diagnostic] constructor executed; waiting for a visible Unity window");
+    [self attach];
 }
 
 + (instancetype)shared {
@@ -142,6 +118,26 @@ static NSInteger g_noticeAttempts = 0;
         return;
     }
     g_win = window;
+
+    // Persistent on-screen diagnostic: proves the constructor ran and this
+    // specific visible UIWindow was found. It does not depend on UIKit alerts.
+    if (!g_diagLabel) {
+        g_diagLabel = [[UILabel alloc] initWithFrame:CGRectMake(12, 48, 260, 28)];
+        g_diagLabel.backgroundColor = [UIColor colorWithRed:0 green:0.35 blue:0.12 alpha:0.88];
+        g_diagLabel.textColor = UIColor.whiteColor;
+        g_diagLabel.font = [UIFont boldSystemFontOfSize:11];
+        g_diagLabel.textAlignment = NSTextAlignmentCenter;
+        g_diagLabel.layer.cornerRadius = 6;
+        g_diagLabel.layer.masksToBounds = YES;
+        g_diagLabel.text = @"ZAKA LOADED | WINDOW FOUND";
+        g_diagLabel.userInteractionEnabled = NO;
+    }
+    if (g_diagLabel.superview != window) {
+        [g_diagLabel removeFromSuperview];
+        [window addSubview:g_diagLabel];
+    }
+    g_diagLabel.frame = CGRectMake(12, 48, MIN(260, MAX(180, window.bounds.size.width - 24)), 28);
+    [window bringSubviewToFront:g_diagLabel];
 
     // Re-parent if Unity replaced its UIWindow after launch.
     if (g_fab.superview != window) {
