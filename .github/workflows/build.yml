@@ -1,4 +1,4 @@
-name: Build CFLBypass Dylib
+name: Build CFLBypass Dylib (Ubuntu)
 
 on:
   workflow_dispatch:
@@ -7,35 +7,65 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Setup Theos & ldid
+      - name: Install build dependencies
         run: |
-          brew install ldid
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            clang \
+            lld \
+            make \
+            perl \
+            git \
+            curl \
+            unzip \
+            xz-utils \
+            libplist-dev \
+            libssl-dev
+
+      - name: Install ldid
+        run: |
+          curl -fsSL "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus2/ldid_linux_x86_64" -o /usr/local/bin/ldid || \
+          curl -fsSL "https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64" -o /usr/local/bin/ldid
+          chmod +x /usr/local/bin/ldid
+
+      - name: Clone Theos
+        run: |
           git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
 
-      - name: Build Dylib
+      - name: Setup iOS SDK (Cách 1)
+        run: |
+          mkdir -p "$HOME/theos/sdks"
+          git clone --depth 1 https://github.com/theos/sdks.git /tmp/theos-sdks
+          cp -R /tmp/theos-sdks/*.sdk "$HOME/theos/sdks/" 2>/dev/null || true
+          find "$HOME/theos/sdks" -maxdepth 3 -name "*.sdk"
+          test -n "$(find "$HOME/theos/sdks" -maxdepth 3 -name "*.sdk")"
+
+      - name: Build arm64 dylib
         env:
           THEOS: ${{ runner.env.HOME }}/theos
           THEOS_DEVICE_IP: 127.0.0.1
         run: |
           make clean
-          make -j$(sysctl -n hw.ncpu)
+          make -j$(nproc)
 
-      - name: Export Artifact
+      - name: Export artifact
         run: |
-          DYLIB=$(find .theos -name "CFLBypass.dylib" | head -n 1)
-          test -f "$DYLIB"
-          ldid -S "$DYLIB"
-          cp "$DYLIB" ./CFLBypass.dylib
+          DYLIB_FILE=$(find .theos/obj -name "CFLBypass.dylib" | head -n 1)
+          test -f "$DYLIB_FILE"
+          ldid -S "$DYLIB_FILE" || true
+          cp "$DYLIB_FILE" ./CFLBypass.dylib
+          ls -lh ./CFLBypass.dylib
 
-      - name: Upload Artifact
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CFLBypass-dylib
+          name: CFLBypass-dylib-ubuntu
           path: CFLBypass.dylib
