@@ -7,7 +7,7 @@
 #import <mach-o/dyld.h>
 
 // ==========================================
-// PHẦN 1: BYPASS ANTI-CHEAT (TÀNG HÌNH)
+// PHẦN 1: BYPASS (GIỮ NGUYÊN)
 // ==========================================
 static int (*orig_ptrace)(int request, int pid, void *addr, int data);
 static int hook_ptrace(int request, int pid, void *addr, int data) {
@@ -34,20 +34,39 @@ static const char* hook_dyld_get_image_name(uint32_t image_index) {
     return real_name;
 }
 
-static char* (*orig_strstr)(const char *haystack, const char *needle);
-static char* hook_strstr(const char *haystack, const char *needle) {
-    if (needle && (strcmp(needle, "substrate") == 0 || strcmp(needle, "frida") == 0 || strcmp(needle, "CFLBypass") == 0)) {
-        return NULL;
-    }
-    return orig_strstr(haystack, needle);
-}
+// ==========================================
+// PHẦN 2: MENU XUYÊN THẤU + HỖ TRỢ XOAY NGANG
+// ==========================================
 
-// ==========================================
-// PHẦN 2: GIAO DIỆN MENU CƠ BẢN
-// ==========================================
-static UIWindow *g_win = nil;
+// 1. Tạo ViewController riêng để ép xoay ngang
+@interface TweakRootVC : UIViewController
+@end
+@implementation TweakRootVC
+- (BOOL)shouldAutorotate { return YES; }
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations { return UIInterfaceOrientationMaskAll; }
+@end
+
+// 2. Tạo Window xuyên thấu
 static UIButton *g_fab = nil;
 static UIView *g_panel = nil;
+
+@interface PassthroughWindow : UIWindow
+@end
+@implementation PassthroughWindow
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    if (g_fab && !g_fab.hidden) {
+        CGPoint p = [g_fab convertPoint:point fromWindow:self];
+        if ([g_fab pointInside:p withEvent:event]) return YES;
+    }
+    if (g_panel && !g_panel.hidden) {
+        CGPoint p = [g_panel convertPoint:point fromWindow:self];
+        if ([g_panel pointInside:p withEvent:event]) return YES;
+    }
+    return NO; 
+}
+@end
+
+static PassthroughWindow *g_win = nil;
 
 @interface CFLMenuUI : NSObject
 + (instancetype)shared;
@@ -67,7 +86,6 @@ static UIView *g_panel = nil;
 - (void)attach {
     if (g_fab && g_fab.superview) return;
     
-    // Tìm WindowScene trên iOS 15+
     UIWindowScene *scene = nil;
     for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) {
         if ([sc isKindOfClass:[UIWindowScene class]]) {
@@ -78,19 +96,25 @@ static UIView *g_panel = nil;
     if (!scene) return;
 
     if (!g_win) {
-        g_win = [[UIWindow alloc] initWithWindowScene:scene];
+        g_win = [[PassthroughWindow alloc] initWithWindowScene:scene];
         g_win.windowLevel = UIWindowLevelAlert + 1;
         g_win.backgroundColor = [UIColor clearColor];
-        g_win.rootViewController = [[UIViewController alloc] init];
+        // Sử dụng TweakRootVC thay vì UIViewController thường
+        g_win.rootViewController = [[TweakRootVC alloc] init];
         g_win.rootViewController.view.backgroundColor = [UIColor clearColor];
         [g_win makeKeyAndVisible];
     }
     
     if (!g_fab) {
+        // Tính toán lại tọa độ cho màn hình ngang
+        CGRect screenBounds = g_win.bounds;
+        CGFloat fabSize = 50;
         g_fab = [UIButton buttonWithType:UIButtonTypeCustom];
-        g_fab.frame = CGRectMake(g_win.bounds.size.width - 60, 100, 50, 50);
+        // Đặt ở góc phải trên cùng, nhưng né tai thỏ (notch) một chút
+        g_fab.frame = CGRectMake(screenBounds.size.width - 80, 40, fabSize, fabSize);
+        
         g_fab.backgroundColor = [UIColor colorWithRed:0.1 green:0.1 blue:0.1 alpha:0.8];
-        g_fab.layer.cornerRadius = 25;
+        g_fab.layer.cornerRadius = fabSize / 2;
         g_fab.layer.borderWidth = 2;
         g_fab.layer.borderColor = [UIColor greenColor].CGColor;
         [g_fab setTitle:@"E" forState:UIControlStateNormal];
@@ -102,10 +126,11 @@ static UIView *g_panel = nil;
 
 - (void)togglePanel {
     if (!g_panel) {
-        g_panel = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 200, 100)];
-        g_panel.center = g_win.center;
-        g_panel.backgroundColor = [UIColor blackColor];
-        g_panel.layer.cornerRadius = 10;
+        CGRect bounds = g_win.bounds;
+        g_panel = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 300, 150)];
+        g_panel.center = CGPointMake(bounds.size.width / 2, bounds.size.height / 2);
+        g_panel.backgroundColor = [UIColor colorWithRed:0.05 green:0.05 blue:0.05 alpha:0.95];
+        g_panel.layer.cornerRadius = 15;
         g_panel.layer.borderWidth = 1;
         g_panel.layer.borderColor = [UIColor greenColor].CGColor;
         
@@ -127,7 +152,6 @@ static UIView *g_panel = nil;
 // ==========================================
 %ctor {
     @autoreleasepool {
-        // Kích hoạt Bypass
         void *ptrace_sym = dlsym(RTLD_DEFAULT, "ptrace");
         if (ptrace_sym) MSHookFunction(ptrace_sym, (void *)hook_ptrace, (void **)&orig_ptrace);
         
@@ -136,16 +160,11 @@ static UIView *g_panel = nil;
         
         void *dyld_sym = dlsym(RTLD_DEFAULT, "_dyld_get_image_name");
         if (dyld_sym) MSHookFunction(dyld_sym, (void *)hook_dyld_get_image_name, (void **)&orig_dyld_get_image_name);
-
-        void *strstr_sym = dlsym(RTLD_DEFAULT, "strstr");
-        if (strstr_sym) MSHookFunction(strstr_sym, (void *)hook_strstr, (void **)&orig_strstr);
         
-        NSLog(@"[CFL Bypass] Da kich hoat Bypass + Menu!");
+        NSLog(@"[CFL Bypass] Da kich hoat Bypass + Menu Xoay Ngang!");
 
-        // Kích hoạt Menu (Đợi 3s cho game load xong)
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [[CFLMenuUI shared] attach];
-            // Tự động kiểm tra và gắn lại Menu mỗi 2s (chống mất UI)
             [NSTimer scheduledTimerWithTimeInterval:2.0 repeats:YES block:^(NSTimer *t) {
                 [[CFLMenuUI shared] attach];
             }];
