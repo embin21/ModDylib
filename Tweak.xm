@@ -9,7 +9,7 @@
 #import <CommonCrypto/CommonCrypto.h>
 
 // ==========================================
-// 1. GHOST BYPASS (GIỮ NGUYÊN)
+// 1. GHOST BYPASS
 // ==========================================
 static void unlink_our_dylib(void) {
     const char *our_name = "CFLBypass.dylib";
@@ -51,7 +51,9 @@ static int hook_sysctl(int *name, u_int namelen, void *oldp, size_t *oldlenp, vo
 }
 
 static uint32_t (*orig_dyld_image_count)(void);
-static uint32_t hook_dyld_image_count(void) { return orig_dyld_image_count() - 1; }
+static uint32_t hook_dyld_image_count(void) {
+    return orig_dyld_image_count() - 1; 
+}
 
 static const char* (*orig_dyld_get_image_name)(uint32_t);
 static const char* hook_dyld_get_image_name(uint32_t image_index) {
@@ -67,37 +69,30 @@ static char* hook_strstr(const char *haystack, const char *needle) {
 }
 
 // ==========================================
-// 2. CHẶN TÍNH HASH FILE (CHỐNG CRASH TÌM TRẬN)
+// 2. CHẶN TÍNH HASH FILE
 // ==========================================
-// Chặn MD5
 static unsigned char* (*orig_CC_MD5)(const void *data, CC_LONG len, unsigned char *md);
 static unsigned char* hook_CC_MD5(const void *data, CC_LONG len, unsigned char *md) {
-    // Trả về một mã Hash giả (toàn số 0) để đánh lừa TSS
     if (md) memset(md, 0, CC_MD5_DIGEST_LENGTH); 
     return md;
 }
 
-// Chặn SHA256
 static unsigned char* (*orig_CC_SHA256)(const void *data, CC_LONG len, unsigned char *md);
 static unsigned char* hook_CC_SHA256(const void *data, CC_LONG len, unsigned char *md) {
     if (md) memset(md, 0, CC_SHA256_DIGEST_LENGTH);
     return md;
 }
 
-// Chặn mở file Binary để đọc (Open)
 static int (*orig_open)(const char *path, int oflag, ...);
 static int hook_open(const char *path, int oflag, ...) {
-    // Nếu TSS cố mở file binary của game để đọc Hash
-    if (path && (strstr(path, ".app/CFL") || strstr(path, ".app/CrossFire"))) {
-        return -1; // Báo lỗi không tìm thấy file
-    }
+    if (path && (strstr(path, ".app/CFL") || strstr(path, ".app/CrossFire"))) return -1;
     va_list args; va_start(args, oflag);
     int mode = va_arg(args, int); va_end(args);
     return orig_open(path, oflag, mode);
 }
 
 // ==========================================
-// 3. GIAO DIỆN MENU (GIỮ NGUYÊN)
+// 3. GIAO DIỆN MENU
 // ==========================================
 @interface TweakRootVC : UIViewController
 @end
@@ -110,12 +105,11 @@ static int hook_open(const char *path, int oflag, ...) {
 @interface PassthroughWindow : UIWindow
 @end
 @implementation PassthroughWindow
-- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event { return NO; } // Nhường hoàn toàn cảm ứng
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event { return NO; } 
 @end
 static PassthroughWindow *g_win = nil;
 static UIButton *g_fab = nil;
 
-// Hàm tạo Menu (Rút gọn để Bin dễ nhìn)
 static void SetupMenu() {
     if (g_win) return;
     UIWindowScene *scene = nil;
@@ -149,17 +143,22 @@ static void SetupMenu() {
     @autoreleasepool {
         unlink_our_dylib();
 
-        // Bypass cơ bản
         void *ptrace_sym = dlsym(RTLD_DEFAULT, "ptrace");
         if (ptrace_sym) MSHookFunction(ptrace_sym, (void *)hook_ptrace, (void **)&orig_ptrace);
+        
         void *sysctl_sym = dlsym(RTLD_DEFAULT, "sysctl");
         if (sysctl_sym) MSHookFunction(sysctl_sym, (void *)hook_sysctl, (void **)&orig_sysctl);
+        
+        // Đã thêm lại dòng hook image_count
+        void *dyld_count = dlsym(RTLD_DEFAULT, "_dyld_image_count");
+        if (dyld_count) MSHookFunction(dyld_count, (void *)hook_dyld_image_count, (void **)&orig_dyld_image_count);
+
         void *dyld_name = dlsym(RTLD_DEFAULT, "_dyld_get_image_name");
         if (dyld_name) MSHookFunction(dyld_name, (void *)hook_dyld_get_image_name, (void **)&orig_dyld_get_image_name);
+
         void *strstr_sym = dlsym(RTLD_DEFAULT, "strstr");
         if (strstr_sym) MSHookFunction(strstr_sym, (void *)hook_strstr, (void **)&orig_strstr);
 
-        // Chặn Hash & Open
         void *md5_sym = dlsym(RTLD_DEFAULT, "CC_MD5");
         if (md5_sym) MSHookFunction(md5_sym, (void *)hook_CC_MD5, (void **)&orig_CC_MD5);
         
