@@ -1,4 +1,4 @@
-name: Build CFLBypass Dylib (Ubuntu)
+name: Build CFLBypass Dylib
 
 on:
   workflow_dispatch:
@@ -7,84 +7,35 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Install Ubuntu build tools
+      - name: Setup Theos & ldid
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential \
-            clang \
-            lld \
-            make \
-            perl \
-            git \
-            curl \
-            unzip \
-            xz-utils \
-            libplist-dev \
-            libssl-dev
-
-      - name: Install ldid (Linux x86_64)
-        run: |
-          curl -fsSL "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus2/ldid_linux_x86_64" -o /usr/local/bin/ldid || \
-          curl -fsSL "https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64" -o /usr/local/bin/ldid
-          chmod +x /usr/local/bin/ldid
-          ldid -h || true
-
-      - name: Clone Theos
-        run: |
+          brew install ldid
           git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
 
-      - name: Setup iOS SDK
-        env:
-          IOS_SDK_URL: ${{ secrets.IOS_SDK_URL }}
-        run: |
-          mkdir -p "$HOME/theos/sdks"
-
-          if [ -d "sdks" ]; then
-            cp -R sdks/* "$HOME/theos/sdks/" 2>/dev/null || true
-          fi
-
-          if [ -n "$IOS_SDK_URL" ]; then
-            curl -fsSL "$IOS_SDK_URL" -o /tmp/sdk_archive
-            case "$IOS_SDK_URL" in
-              *.zip) unzip -q /tmp/sdk_archive -d "$HOME/theos/sdks/" ;;
-              *) tar -xf /tmp/sdk_archive -C "$HOME/theos/sdks/" ;;
-            esac
-          fi
-
-          SDK_FOUND=$(find "$HOME/theos/sdks" -maxdepth 3 -name "*.sdk" | head -n 1)
-          echo "SDK_FOUND=$SDK_FOUND"
-          if [ -z "$SDK_FOUND" ]; then
-            echo "ERROR: Không tìm thấy iOS SDK (*.sdk)."
-            echo "Hãy thêm secret IOS_SDK_URL (link nén .sdk) vào GitHub Secrets hoặc đặt thư mục *.sdk vào sdks/."
-            exit 1
-          fi
-
-      - name: Build arm64 dylib
+      - name: Build Dylib
         env:
           THEOS: ${{ runner.env.HOME }}/theos
           THEOS_DEVICE_IP: 127.0.0.1
         run: |
           make clean
-          make -j$(nproc)
+          make -j$(sysctl -n hw.ncpu)
 
-      - name: Sign and export artifact
+      - name: Export Artifact
         run: |
-          DYLIB_FILE=$(find .theos/obj -name "CFLBypass.dylib" | head -n 1)
-          test -f "$DYLIB_FILE"
-          ldid -S "$DYLIB_FILE"
-          cp "$DYLIB_FILE" ./CFLBypass.dylib
-          ls -lh ./CFLBypass.dylib
+          DYLIB=$(find .theos -name "CFLBypass.dylib" | head -n 1)
+          test -f "$DYLIB"
+          ldid -S "$DYLIB"
+          cp "$DYLIB" ./CFLBypass.dylib
 
-      - name: Upload artifact
+      - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CFLBypass-dylib-ubuntu
+          name: CFLBypass-dylib
           path: CFLBypass.dylib
