@@ -1,12 +1,11 @@
 TARGET := iphone:clang:latest:15.0
-ARCHS  = arm64 arm64e
+ARCHS = arm64
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = ZakaMOV
-ZakaMOV_FILES      = Tweak.xm src/ZakaCore.c
-ZakaMOV_CFLAGS     = -fobjc-arc -Isrc
-ZakaMOV_FRAMEWORKS = UIKit Foundation
-ZakaMOV_LIBRARIES  = substrate
+TWEAK_NAME = CFLBypass
+CFLBypass_FILES = Tweak.xm
+CFLBypass_CFLAGS = -fobjc-arc
+CFLBypass_FRAMEWORKS = UIKit Foundation
 
 include $(THEOS_MAKE_PATH)/tweak.mk
