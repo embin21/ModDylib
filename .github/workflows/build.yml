@@ -1,14 +1,28 @@
-name: Build CFL Tweak
+name: Build CFL Tweak Ubuntu
 on: [push, workflow_dispatch]
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Theos
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y make git curl unzip xz-utils libssl-dev libxml2-dev libbz2-dev liblzma-dev fakeroot dpkg
+          curl -L https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64 -o /usr/local/bin/ldid
+          chmod +x /usr/local/bin/ldid
+
+      - name: Pre-create Theos Directories
+        run: |
+          # Tạo sẵn thư mục để theos-action không bị lỗi giải nén
+          mkdir -p theos
+          mkdir -p theos/sdks
+          mkdir -p theos/toolchain/linux/iphone
+
+      - name: Setup Theos Automatically
         uses: Randomblock1/theos-action@v1
         with:
           theos-dir: 'theos'
