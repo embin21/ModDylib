@@ -37,14 +37,20 @@ jobs:
           chmod +x /usr/local/bin/ldid
           ldid -h || true
 
+      - name: Clone Theos
+        run: |
+          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
+
       - name: Setup iOS SDK
         env:
           IOS_SDK_URL: ${{ secrets.IOS_SDK_URL }}
         run: |
           mkdir -p "$HOME/theos/sdks"
+
           if [ -d "sdks" ]; then
-            cp -R sdks/* "$HOME/theos/sdks/"
+            cp -R sdks/* "$HOME/theos/sdks/" 2>/dev/null || true
           fi
+
           if [ -n "$IOS_SDK_URL" ]; then
             curl -fsSL "$IOS_SDK_URL" -o /tmp/sdk_archive
             case "$IOS_SDK_URL" in
@@ -52,8 +58,14 @@ jobs:
               *) tar -xf /tmp/sdk_archive -C "$HOME/theos/sdks/" ;;
             esac
           fi
-          find "$HOME/theos/sdks" -maxdepth 2 -name "*.sdk"
-          test -n "$(find "$HOME/theos/sdks" -maxdepth 2 -name "*.sdk")"
+
+          SDK_FOUND=$(find "$HOME/theos/sdks" -maxdepth 3 -name "*.sdk" | head -n 1)
+          echo "SDK_FOUND=$SDK_FOUND"
+          if [ -z "$SDK_FOUND" ]; then
+            echo "ERROR: Không tìm thấy iOS SDK (*.sdk)."
+            echo "Hãy thêm secret IOS_SDK_URL (link nén .sdk) vào GitHub Secrets hoặc đặt thư mục *.sdk vào sdks/."
+            exit 1
+          fi
 
       - name: Build arm64 dylib
         env:
