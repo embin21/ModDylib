@@ -1,1 +1,10 @@
 
+Package: com.bin.cflbypass
+Name: CFLBypass
+Version: 1.0.0
+Architecture: iphoneos-arm
+Description: Anti-cheat bypass for CrossFire Legends.
+Maintainer: Bin
+Author: Bin
+Section: Tweaks
+Depends: mobilesubstrate
