@@ -7,9 +7,13 @@ jobs:
     steps:
       - name: Download Files
         run: |
-          curl -L --retry 5 "https://files.catbox.moe/3liy8p" -o UnityFramework
-          curl -L --retry 5 "https://files.catbox.moe/gt4x6s.dat" -o global-metadata.dat
-          curl -L --retry 5 "https://files.catbox.moe/0x93o6.zip" -o dumper.zip
+          set -euo pipefail
+          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/3liy8p" -o UnityFramework
+          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/gt4x6s.dat" -o global-metadata.dat
+          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/0x93o6.zip" -o dumper.zip
+          test -s UnityFramework
+          test -s global-metadata.dat
+          test -s dumper.zip
 
       - name: Setup .NET Runtime
         uses: actions/setup-dotnet@v4
@@ -18,23 +22,31 @@ jobs:
 
       - name: Setup Dumper
         run: |
+          set -euo pipefail
           unzip -q dumper.zip -d dumper
+          DUMPER_DLL="$(find dumper -type f -name "Il2CppDumper.dll" -print -quit)"
+          if [ -z "$DUMPER_DLL" ]; then
+            echo "::error::Il2CppDumper.dll was not found in dumper.zip"
+            exit 1
+          fi
+          printf '%s\n' "$DUMPER_DLL" > dumper-path.txt
 
       - name: Run Dumper
         run: |
+          set -euo pipefail
           mkdir -p output
-          DUMPER_DLL=$(find dumper -type f -name "Il2CppDumper.dll" | head -n 1)
-          
-          # Dùng timeout để tự động dừng sau 15 giây, tránh bị treo
-          timeout 15s dotnet "$DUMPER_DLL" UnityFramework global-metadata.dat ./output || true
-          
-          echo "--- KIỂM TRA FILE ĐÃ TẠO ---"
-          ls -la output
+          DUMPER_DLL="$(cat dumper-path.txt)"
+          timeout 15s dotnet "$DUMPER_DLL" UnityFramework global-metadata.dat ./output
+          if ! find output -type f -print -quit | grep -q .; then
+            echo "::error::The dumper exited without producing output files."
+            exit 1
+          fi
+          echo "--- OUTPUT FILES ---"
+          find output -maxdepth 2 -type f -printf '%p (%s bytes)\n'
 
       - name: Upload Result
         uses: actions/upload-artifact@v4
         with:
           name: Dump-Result
-          path: |
-            output/
-            *.cs
+          path: output/
+          if-no-files-found: error
