@@ -47,8 +47,6 @@ static NSInteger g_attachAttempts = 0;
 
 @implementation ZakaMenuController
 
-static BOOL g_loadNoticeShown = NO;
-static NSInteger g_noticeAttempts = 0;
 
 - (void)showLoadConfirmation {
     // Keep this diagnostic independent of UIAlertController: Unity games may
