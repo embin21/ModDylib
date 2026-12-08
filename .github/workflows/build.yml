@@ -30,9 +30,10 @@ jobs:
           mv /tmp/sdks-master $THEOS/sdks
           rm sdks.zip
           
-          # Tải Toolchain (ĐÂY LÀ LINK ĐÃ THÀNH CÔNG LẦN TRƯỚC)
+          # Tải Toolchain bằng curl (có tự động thử lại 5 lần nếu rớt mạng)
           mkdir -p $THEOS/toolchain/linux/iphone
-          wget -q https://github.com/theos/toolchain/releases/download/linux-20240224/swift-5.8-ubuntu22.04.tar.xz -O toolchain.tar.xz
+          curl -L --retry 5 --retry-delay 3 https://github.com/theos/toolchain/releases/download/linux-20240224/swift-5.8-ubuntu22.04.tar.xz -o toolchain.tar.xz
+          
           tar -xf toolchain.tar.xz -C $THEOS/toolchain/linux/iphone --strip-components=1
           rm toolchain.tar.xz
           
@@ -44,13 +45,21 @@ jobs:
           make clean
           make package DEBUG=0 FINALPACKAGE=1
 
-      - name: Extract Dylib
+      - name: Extract and Upload Artifacts
         run: |
+          DEB_FILE=$(find packages -name "*.deb" | head -n 1)
+          if [ -z "$DEB_FILE" ]; then
+            echo "LỖI: Không tìm thấy file .deb nào!"
+            exit 1
+          fi
+          echo "Đã tìm thấy: $DEB_FILE"
+          
           mkdir -p extracted
-          dpkg-deb -x packages/*.deb extracted/ || true
+          dpkg-deb -x "$DEB_FILE" extracted/
           find extracted -name "*.dylib" -exec cp {} . \;
+          ls -la *.dylib
 
-      - name: Upload Dylib
+      - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: CFL-Tweak-Build
