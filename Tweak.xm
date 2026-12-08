@@ -6,8 +6,6 @@
 #import <string.h>
 #import <mach-o/dyld.h>
 #import <mach-o/loader.h>
-#import <mach/mach.h>
-#import <mach/vm_region.h>
 
 // ==========================================
 // 1. XÓA DẤU VẾT TRONG HEADER CỦA GAME (UNLINK LC_LOAD_DYLIB)
@@ -20,7 +18,6 @@ static void unlink_our_dylib(void) {
         if (name && strstr(name, our_name)) {
             // Tìm header của binary chính (image 0)
             const struct mach_header_64 *header = (const struct mach_header_64 *)_dyld_get_image_header(0);
-            intptr_t slide = _dyld_get_image_vmaddr_slide(0);
             if (!header) continue;
 
             uint8_t *cmd_ptr = (uint8_t *)(header + 1);
@@ -64,7 +61,8 @@ static int hook_sysctl(int *name, u_int namelen, void *oldp, size_t *oldlenp, vo
 // Ẩn dylib khỏi danh sách ảnh (Image List)
 static uint32_t (*orig_dyld_image_count)(void);
 static uint32_t hook_dyld_image_count(void) {
-    return orig_dyld_image_count() - 1;
+    uint32_t count = orig_dyld_image_count();
+    return count > 0 ? count - 1 : 0;
 }
 
 static const char* (*orig_dyld_get_image_name)(uint32_t);
@@ -81,13 +79,6 @@ static char* (*orig_strstr)(const char *, const char *);
 static char* hook_strstr(const char *haystack, const char *needle) {
     if (needle && (strcmp(needle, "substrate") == 0 || strcmp(needle, "CFLBypass") == 0 || strcmp(needle, "frida") == 0)) return NULL;
     return orig_strstr(haystack, needle);
-}
-
-// Chặn quét vùng nhớ (Memory Scanner) - Rất quan trọng!
-static kern_return_t (*orig_mach_vm_region)(vm_map_t, vm_address_t *, vm_size_t, vm_region_flavor_t, vm_region_info_t, mach_msg_type_number_t *, mach_port_t *);
-static kern_return_t hook_mach_vm_region(vm_map_t target_task, vm_address_t *address, vm_size_t *size, vm_region_flavor_t flavor, vm_region_info_t info, mach_msg_type_number_t *infoCnt, mach_port_t *object_name) {
-    kern_return_t ret = orig_mach_vm_region(target_task, address, size, flavor, info, infoCnt, object_name);
-    return ret;
 }
 
 // ==========================================
@@ -191,9 +182,6 @@ static PassthroughWindow *g_win = nil;
 
         void *strstr_sym = dlsym(RTLD_DEFAULT, "strstr");
         if (strstr_sym) MSHookFunction(strstr_sym, (void *)hook_strstr, (void **)&orig_strstr);
-
-        void *vm_region_sym = dlsym(RTLD_DEFAULT, "mach_vm_region");
-        if (vm_region_sym) MSHookFunction(vm_region_sym, (void *)hook_mach_vm_region, (void **)&orig_mach_vm_region);
 
         // 3. Bật Menu sau 4s
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
