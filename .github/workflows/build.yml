@@ -1,53 +1,69 @@
-name: Build CFLBypass Dylib (Ubuntu)
-
-on:
-  workflow_dispatch:
-  push:
-    branches: [ main ]
+name: Build Empty Tweak Ubuntu
+on: [push, workflow_dispatch]
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
-      - name: Checkout repository
+      - name: Checkout Source Code
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
-      - name: Setup Theos & SDK
-        uses: Randomblock1/theos-action@v1
-        with:
-          theos-dir: "theos"
-          theos-src: "https://github.com/theos/theos"
-          theos-sdks: "https://github.com/theos/sdks"
-          theos-sdks-branch: "master"
-
-      - name: Install ldid (Linux x86_64)
+      - name: Install System Dependencies
         run: |
-          if ! command -v ldid >/dev/null 2>&1; then
-            curl -fsSL "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus2/ldid_linux_x86_64" -o /usr/local/bin/ldid || \
-            curl -fsSL "https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64" -o /usr/local/bin/ldid
-            chmod +x /usr/local/bin/ldid
-          fi
+          sudo apt-get update
+          sudo apt-get install -y make git curl unzip xz-utils libssl-dev libxml2-dev libbz2-dev liblzma-dev fakeroot dpkg
+          # Tải ldid trực tiếp
+          curl -L -f -o /usr/local/bin/ldid https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64
+          chmod +x /usr/local/bin/ldid
 
-      - name: Build arm64 dylib
-        env:
-          THEOS: ${{ github.workspace }}/theos
-          THEOS_DEVICE_IP: 127.0.0.1
+      - name: Setup Theos (Bulletproof Version)
+        run: |
+          export THEOS=$GITHUB_WORKSPACE/theos
+          rm -rf $THEOS
+          
+          # 1. Clone Theos (Bắt buộc phải có --recursive để tải thư viện lõi)
+          git clone --recursive --depth 1 https://github.com/theos/theos.git $THEOS
+          
+          # 2. Clone SDKs
+          rm -rf $THEOS/sdks
+          git clone --depth 1 https://github.com/theos/sdks.git $THEOS/sdks
+          
+          # 3. Tải Toolchain (Dùng curl với cờ -f để tự động báo lỗi nếu link chết)
+          mkdir -p $THEOS/toolchain/linux/iphone
+          echo "Downloading Toolchain..."
+          TOOLCHAIN_URL="https://github.com/theos/toolchain/releases/download/linux-20221113/toolchain_linux_x86_64.tar.xz"
+          
+          # Tải file. Nếu lỗi mạng, cờ -f sẽ giúp dừng lại ngay để không tạo ra file HTML rác.
+          curl -L -f --retry 3 -o toolchain.tar.xz "$TOOLCHAIN_URL"
+          
+          # Giải nén
+          tar -xf toolchain.tar.xz -C $THEOS/toolchain/linux/iphone --strip-components=1
+          rm toolchain.tar.xz
+          
+          echo "THEOS=$THEOS" >> $GITHUB_ENV
+          echo "$THEOS/bin" >> $GITHUB_PATH
+
+      - name: Build Tweak
         run: |
           make clean
-          make -j$(nproc)
+          make package DEBUG=0 FINALPACKAGE=1
 
-      - name: Sign and export artifact
+      - name: Extract and Upload Artifacts
         run: |
-          DYLIB_FILE=$(find .theos/obj -name "CFLBypass.dylib" | head -n 1)
-          test -f "$DYLIB_FILE"
-          ldid -S "$DYLIB_FILE" || true
-          cp "$DYLIB_FILE" ./CFLBypass.dylib
-          ls -lh ./CFLBypass.dylib
+          mkdir -p extracted
+          dpkg-deb -x packages/*.deb extracted/ || true
+          
+          # Tìm và copy file dylib ra ngoài
+          find extracted -name "*.dylib" -exec cp {} . \;
+          
+          echo "=== KẾT QUẢ BUILD ==="
+          ls -la *.dylib
+          ls -la packages/*.deb
 
-      - name: Upload artifact
+      - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: CFLBypass-dylib-ubuntu
-          path: CFLBypass.dylib
+          name: EmptyTweak-Outputs
+          path: |
+            packages/*.deb
+            *.dylib
