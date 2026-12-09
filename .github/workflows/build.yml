@@ -14,80 +14,27 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential \
-            clang \
-            lld \
-            make \
-            perl \
-            git \
-            curl \
-            unzip \
-            xz-utils \
-            zstd \
-            libplist-dev \
-            libssl-dev
+      - name: Setup Theos, SDK & iOS Toolchain (Linux)
+        uses: Randomblock1/theos-action@v1.0.3
+        with:
+          sdk-version: "16.5"
 
-      - name: Install ldid
+      - name: Install ldid (Linux x86_64)
         run: |
-          curl -fsSL "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus2/ldid_linux_x86_64" -o /usr/local/bin/ldid || \
-          curl -fsSL "https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64" -o /usr/local/bin/ldid
-          chmod +x /usr/local/bin/ldid
-
-      - name: Clone Theos
-        run: |
-          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
-
-      - name: Setup iOS SDK
-        run: |
-          mkdir -p "$HOME/theos/sdks"
-          git clone --depth 1 https://github.com/theos/sdks.git /tmp/theos-sdks
-          cp -R /tmp/theos-sdks/*.sdk "$HOME/theos/sdks/" 2>/dev/null || true
-          find "$HOME/theos/sdks" -maxdepth 3 -name "*.sdk"
-          test -n "$(find "$HOME/theos/sdks" -maxdepth 3 -name "*.sdk")"
-
-      - name: Setup iOS Toolchain (Linux)
-        env:
-          IOS_TOOLCHAIN_URL: ${{ secrets.IOS_TOOLCHAIN_URL }}
-        run: |
-          mkdir -p "$HOME/theos/toolchain/linux/iphone/bin"
-
-          if [ -n "$IOS_TOOLCHAIN_URL" ]; then
-            curl -fsSL "$IOS_TOOLCHAIN_URL" -o /tmp/toolchain.archive
-            case "$IOS_TOOLCHAIN_URL" in
-              *.zip) unzip -q /tmp/toolchain.archive -d /tmp/tc_extract ;;
-              *.tar.zst) mkdir -p /tmp/tc_extract && tar --zstd -xf /tmp/toolchain.archive -C /tmp/tc_extract ;;
-              *) mkdir -p /tmp/tc_extract && tar -xf /tmp/toolchain.archive -C /tmp/tc_extract ;;
-            esac
-            TC_BIN_DIR=$(find /tmp/tc_extract -type f -name "clang++" | head -n 1 | xargs -r dirname)
-            if [ -n "$TC_BIN_DIR" ]; then
-              cp -R "$TC_BIN_DIR"/* "$HOME/theos/toolchain/linux/iphone/bin/"
-              TC_ROOT=$(dirname "$TC_BIN_DIR")
-              cp -R "$TC_ROOT"/* "$HOME/theos/toolchain/linux/iphone/" 2>/dev/null || true
-            fi
+          if ! command -v ldid >/dev/null 2>&1; then
+            curl -fsSL "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus2/ldid_linux_x86_64" -o /usr/local/bin/ldid || \
+            curl -fsSL "https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64" -o /usr/local/bin/ldid
+            chmod +x /usr/local/bin/ldid
           fi
-
-          if [ ! -x "$HOME/theos/toolchain/linux/iphone/bin/clang++" ]; then
-            ln -sf /usr/bin/clang "$HOME/theos/toolchain/linux/iphone/bin/clang"
-            ln -sf /usr/bin/clang++ "$HOME/theos/toolchain/linux/iphone/bin/clang++"
-            ln -sf /usr/bin/ld.lld "$HOME/theos/toolchain/linux/iphone/bin/ld"
-          fi
-
-          chmod +x "$HOME/theos/toolchain/linux/iphone/bin/"* || true
-          ls -la "$HOME/theos/toolchain/linux/iphone/bin"
 
       - name: Build arm64 dylib
         env:
           THEOS_DEVICE_IP: 127.0.0.1
         run: |
-          export THEOS="$HOME/theos"
-          make clean THEOS="$THEOS"
-          make -j$(nproc) THEOS="$THEOS"
+          make clean
+          make -j$(nproc)
 
-      - name: Export artifact
+      - name: Sign and export artifact
         run: |
           DYLIB_FILE=$(find .theos/obj -name "CFLBypass.dylib" | head -n 1)
           test -f "$DYLIB_FILE"
