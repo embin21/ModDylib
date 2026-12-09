@@ -277,4 +277,36 @@ static void SetupMenu(void) {
 #if ENABLE_PTRACE_HOOK
     void *ptrace_addr = dlsym(RTLD_DEFAULT, "ptrace");
     if (ptrace_addr) {
-        MSHookFunction(ptrace_addr
+        MSHookFunction(ptrace_addr, (void *)hook_ptrace, (void **)&orig_ptrace);
+    }
+#endif
+
+#if ENABLE_SYSCTL_HOOK
+    MSHookFunction((void *)sysctl, (void *)hook_sysctl, (void **)&orig_sysctl);
+#endif
+
+#if ENABLE_DYLD_COUNT_HOOK
+    MSHookFunction((void *)_dyld_image_count, (void *)hook_dyld_image_count, (void **)&orig_dyld_image_count);
+#endif
+
+#if ENABLE_DYLD_NAME_HOOK
+    MSHookFunction((void *)_dyld_get_image_name, (void *)hook_dyld_get_image_name, (void **)&orig_dyld_get_image_name);
+#endif
+
+#if ENABLE_STRSTR_HOOK
+    MSHookFunction((void *)strstr, (void *)hook_strstr, (void **)&orig_strstr);
+#endif
+
+#if ENABLE_HASH_HOOKS
+    MSHookFunction((void *)CC_MD5, (void *)hook_CC_MD5, (void **)&orig_CC_MD5);
+    MSHookFunction((void *)CC_SHA256, (void *)hook_CC_SHA256, (void **)&orig_CC_SHA256);
+#endif
+
+#if ENABLE_OPEN_HOOK
+    MSHookFunction((void *)open, (void *)hook_open, (void **)&orig_open);
+#endif
+
+#if ENABLE_MENU_OVERLAY
+    SetupMenu();
+#endif
+}
