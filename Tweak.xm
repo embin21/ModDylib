@@ -2,7 +2,7 @@
 #import <UIKit/UIKit.h>
 #import <substrate.h>
 #import <sys/sysctl.h>
-#import <sys/ptrace.h>
+//#import <sys/ptrace.h>
 #import <dlfcn.h>
 #import <string.h>
 #import <mach-o/dyld.h>
