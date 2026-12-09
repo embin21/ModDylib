@@ -4,22 +4,27 @@
 #import <sys/sysctl.h>
 #import <dlfcn.h>
 #import <string.h>
-#import <stdarg.h>
 #import <mach-o/dyld.h>
 #import <mach-o/loader.h>
 #import <CommonCrypto/CommonCrypto.h>
 
-// Bật = 1 để test từng đoạn; Tắt = 0 để giữ ổn định khi tìm trận
-#define ENABLE_HASH_HOOKS       0
-#define ENABLE_OPEN_HOOK        0
-#define ENABLE_STRSTR_HOOK      0
-#define ENABLE_DYLD_COUNT_HOOK  0
-#define ENABLE_UNLINK_DYLIB     0
+// ==========================================
+// CỜ BẬT/TẮT TỪNG HOOK (0 = TẮT, 1 = BẬT)
+// ==========================================
+#define ENABLE_PTRACE_HOOK          1
+#define ENABLE_SYSCTL_HOOK          1
+#define ENABLE_DYLD_NAME_HOOK       1
+#define ENABLE_DYLD_COUNT_HOOK      0
+#define ENABLE_UNLINK_SELF          0
+#define ENABLE_STRSTR_HOOK          0
+#define ENABLE_HASH_HOOKS           0
+#define ENABLE_OPEN_HOOK            0
+#define ENABLE_MENU_OVERLAY         1
 
 // ==========================================
-// 1. BYPASS KHỞI TẠO & ẨN MODULE
+// 1. BYPASS / ANTI-DEBUG / MODULE
 // ==========================================
-#if ENABLE_UNLINK_DYLIB
+#if ENABLE_UNLINK_SELF
 static void unlink_our_dylib(void) {
     const char *our_name = "CFLBypass.dylib";
     uint32_t count = _dyld_image_count();
@@ -47,44 +52,54 @@ static void unlink_our_dylib(void) {
 }
 #endif
 
+#if ENABLE_PTRACE_HOOK
 static int (*orig_ptrace)(int, int, void *, int);
 static int hook_ptrace(int req, int pid, void *addr, int data) {
-    if (req == 31) return 0;
-    return orig_ptrace ? orig_ptrace(req, pid, addr, data) : 0;
+    if (req == 31) return 0; // PT_DENY_ATTACH
+    return orig_ptrace(req, pid, addr, data);
 }
+#endif
 
+#if ENABLE_SYSCTL_HOOK
 static int (*orig_sysctl)(int *, u_int, void *, size_t *, void *, size_t);
 static int hook_sysctl(int *name, u_int namelen, void *oldp, size_t *oldlenp, void *newp, size_t newlen) {
-    int ret = orig_sysctl ? orig_sysctl(name, namelen, oldp, oldlenp, newp, newlen) : -1;
-    if (name && namelen >= 2 && name[0] == CTL_KERN && name[1] == KERN_PROC && ret == 0 && oldp) {
+    int ret = orig_sysctl(name, namelen, oldp, oldlenp, newp, newlen);
+    if (namelen >= 2 && name[0] == CTL_KERN && name[1] == KERN_PROC && ret == 0 && oldp && oldlenp && *oldlenp >= sizeof(struct kinfo_proc)) {
         struct kinfo_proc *info = (struct kinfo_proc *)oldp;
         info->kp_proc.p_flag &= ~P_TRACED;
     }
     return ret;
 }
+#endif
 
 #if ENABLE_DYLD_COUNT_HOOK
 static uint32_t (*orig_dyld_image_count)(void);
 static uint32_t hook_dyld_image_count(void) {
-    uint32_t c = orig_dyld_image_count ? orig_dyld_image_count() : 0;
-    return c > 0 ? c - 1 : 0;
+    uint32_t c = orig_dyld_image_count();
+    return c > 0 ? (c - 1) : 0;
 }
 #endif
 
-static const char *(*orig_dyld_get_image_name)(uint32_t);
-static const char *hook_dyld_get_image_name(uint32_t image_index) {
-    const char *name = orig_dyld_get_image_name ? orig_dyld_get_image_name(image_index) : NULL;
-    if (name && (strstr(name, "CFLBypass") || strstr(name, "Substrate"))) {
+#if ENABLE_DYLD_NAME_HOOK
+static const char* (*orig_dyld_get_image_name)(uint32_t);
+static const char* hook_dyld_get_image_name(uint32_t image_index) {
+    const char *name = orig_dyld_get_image_name(image_index);
+    if (name && (strstr(name, "CFLBypass") || strstr(name, "Substrate") || strstr(name, "ElleKit") || strstr(name, "substitute"))) {
         return "/usr/lib/system/libsystem_kernel.dylib";
     }
     return name;
 }
+#endif
 
 #if ENABLE_STRSTR_HOOK
-static char *(*orig_strstr)(const char *, const char *);
-static char *hook_strstr(const char *haystack, const char *needle) {
-    if (!haystack || !needle) return orig_strstr ? orig_strstr(haystack, needle) : NULL;
-    if (strcmp(needle, "substrate") == 0 || strcmp(needle, "CFLBypass") == 0 || strcmp(needle, "frida") == 0) {
+static char* (*orig_strstr)(const char *, const char *);
+static char* hook_strstr(const char *haystack, const char *needle) {
+    if (!orig_strstr) return NULL;
+    if (haystack && needle && (
+        strcasestr(needle, "substrate") != NULL ||
+        strcasestr(needle, "cflbypass") != NULL ||
+        strcasestr(needle, "frida") != NULL ||
+        strcasestr(needle, "cydia") != NULL)) {
         return NULL;
     }
     return orig_strstr(haystack, needle);
@@ -92,17 +107,17 @@ static char *hook_strstr(const char *haystack, const char *needle) {
 #endif
 
 // ==========================================
-// 2. HOOK FILE & HASH (TẠM TẮT KHI TÌM TRẬN)
+// 2. HASH & FILE ACCESS HOOKS
 // ==========================================
 #if ENABLE_HASH_HOOKS
-static unsigned char *(*orig_CC_MD5)(const void *data, CC_LONG len, unsigned char *md);
-static unsigned char *hook_CC_MD5(const void *data, CC_LONG len, unsigned char *md) {
+static unsigned char* (*orig_CC_MD5)(const void *data, CC_LONG len, unsigned char *md);
+static unsigned char* hook_CC_MD5(const void *data, CC_LONG len, unsigned char *md) {
     if (md) memset(md, 0, CC_MD5_DIGEST_LENGTH);
     return md;
 }
 
-static unsigned char *(*orig_CC_SHA256)(const void *data, CC_LONG len, unsigned char *md);
-static unsigned char *hook_CC_SHA256(const void *data, CC_LONG len, unsigned char *md) {
+static unsigned char* (*orig_CC_SHA256)(const void *data, CC_LONG len, unsigned char *md);
+static unsigned char* hook_CC_SHA256(const void *data, CC_LONG len, unsigned char *md) {
     if (md) memset(md, 0, CC_SHA256_DIGEST_LENGTH);
     return md;
 }
@@ -111,7 +126,7 @@ static unsigned char *hook_CC_SHA256(const void *data, CC_LONG len, unsigned cha
 #if ENABLE_OPEN_HOOK
 static int (*orig_open)(const char *path, int oflag, ...);
 static int hook_open(const char *path, int oflag, ...) {
-    if (path && (strstr(path, ".app/CFL") || strstr(path, ".app/CrossFire"))) {
+    if (path && (strstr(path, ".app/crossfirelegends") || strstr(path, ".app/CFL") || strstr(path, ".app/CrossFire"))) {
         return -1;
     }
     if (oflag & O_CREAT) {
@@ -126,15 +141,24 @@ static int hook_open(const char *path, int oflag, ...) {
 #endif
 
 // ==========================================
-// 3. GIAO DIỆN MENU NỔI
+// 3. ORIENTATION & PASSTHROUGH MENU OVERLAY
 // ==========================================
-@interface MenuController : NSObject
-@property (nonatomic, strong) UIWindow *overlayWindow;
-@property (nonatomic, strong) UIButton *fabButton;
-@property (nonatomic, strong) UIView *menuPanel;
-+ (instancetype)shared;
-- (void)setup;
-- (void)togglePanel;
+#if ENABLE_MENU_OVERLAY
+@interface TweakRootVC : UIViewController
+@end
+
+@implementation TweakRootVC
+- (BOOL)shouldAutorotate {
+    return YES;
+}
+
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    return UIInterfaceOrientationMaskLandscape;
+}
+
+- (UIInterfaceOrientation)preferredInterfaceOrientationForPresentation {
+    return UIInterfaceOrientationLandscapeRight;
+}
 @end
 
 @interface PassthroughWindow : UIWindow
@@ -142,142 +166,119 @@ static int hook_open(const char *path, int oflag, ...) {
 
 @implementation PassthroughWindow
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    UIView *hitView = [super hitTest:point withEvent:event];
-    if (hitView == self || hitView == self.rootViewController.view) {
-        return nil;
+    UIView *hit = [super hitTest:point withEvent:event];
+    if (hit == self || hit == self.rootViewController.view) {
+        return nil; // Cho phép chạm xuyên qua vùng trống tới game
     }
-    return hitView;
+    return hit;
 }
 @end
 
-@implementation MenuController
-
-+ (instancetype)shared {
-    static MenuController *instance = nil;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        instance = [[MenuController alloc] init];
-    });
-    return instance;
-}
-
-- (UIWindowScene *)activeScene {
-    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) {
-        if ([sc isKindOfClass:[UIWindowScene class]] &&
-            sc.activationState == UISceneActivationStateForegroundActive) {
-            return (UIWindowScene *)sc;
-        }
-    }
-    return nil;
-}
-
-- (void)setup {
-    if (self.overlayWindow) return;
-
-    UIWindowScene *scene = [self activeScene];
-    if (scene) {
-        self.overlayWindow = [[PassthroughWindow alloc] initWithWindowScene:scene];
-    } else {
-        self.overlayWindow = [[PassthroughWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
-    }
-
-    self.overlayWindow.windowLevel = UIWindowLevelAlert + 50;
-    self.overlayWindow.backgroundColor = [UIColor clearColor];
-
-    UIViewController *rootVC = [[UIViewController alloc] init];
-    rootVC.view.backgroundColor = [UIColor clearColor];
-    self.overlayWindow.rootViewController = rootVC;
-    self.overlayWindow.hidden = NO;
-
-    CGFloat w = self.overlayWindow.bounds.size.width;
-    self.fabButton = [UIButton buttonWithType:UIButtonTypeCustom];
-    self.fabButton.frame = CGRectMake(MAX(20.0, w - 70.0), 50.0, 50.0, 50.0);
-    self.fabButton.backgroundColor = [UIColor colorWithRed:0.10 green:0.10 blue:0.12 alpha:0.88];
-    self.fabButton.layer.cornerRadius = 25.0;
-    self.fabButton.layer.borderColor = [UIColor systemGreenColor].CGColor;
-    self.fabButton.layer.borderWidth = 2.0;
-    [self.fabButton setTitle:@"M" forState:UIControlStateNormal];
-    self.fabButton.titleLabel.font = [UIFont boldSystemFontOfSize:14];
-    [self.fabButton addTarget:self action:@selector(togglePanel) forControlEvents:UIControlEventTouchUpInside];
-    [rootVC.view addSubview:self.fabButton];
-
-    self.menuPanel = [[UIView alloc] initWithFrame:CGRectMake(MAX(20.0, w - 230.0), 110.0, 200.0, 110.0)];
-    self.menuPanel.backgroundColor = [UIColor colorWithRed:0.10 green:0.10 blue:0.12 alpha:0.94];
-    self.menuPanel.layer.cornerRadius = 10.0;
-    self.menuPanel.layer.borderColor = [UIColor systemGreenColor].CGColor;
-    self.menuPanel.layer.borderWidth = 1.0;
-    self.menuPanel.hidden = YES;
-    [rootVC.view addSubview:self.menuPanel];
-
-    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(10, 10, 180, 24)];
-    title.text = @"CFL MOD MENU";
-    title.textColor = [UIColor systemGreenColor];
-    title.font = [UIFont boldSystemFontOfSize:13];
-    title.textAlignment = NSTextAlignmentCenter;
-    [self.menuPanel addSubview:title];
-
-    UILabel *status = [[UILabel alloc] initWithFrame:CGRectMake(10, 42, 180, 50)];
-    status.text = @"Bypass: Active\nReady for offset";
-    status.textColor = [UIColor whiteColor];
-    status.font = [UIFont systemFontOfSize:12];
-    status.numberOfLines = 2;
-    status.textAlignment = NSTextAlignmentCenter;
-    [self.menuPanel addSubview:status];
-}
-
-- (void)togglePanel {
-    self.menuPanel.hidden = !self.menuPanel.hidden;
-}
-
+@interface MenuActionTarget : NSObject
+@property (nonatomic, strong) UIView *panelView;
+- (void)onFabTapped:(UIButton *)sender;
 @end
+
+@implementation MenuActionTarget
+- (void)onFabTapped:(UIButton *)sender {
+    if (!self.panelView) return;
+    self.panelView.hidden = !self.panelView.hidden;
+}
+@end
+
+static PassthroughWindow *g_win = nil;
+static MenuActionTarget *g_menuTarget = nil;
+
+static CGRect CurrentLandscapeBounds(void) {
+    CGRect bounds = [UIScreen mainScreen].bounds;
+    if (bounds.size.width < bounds.size.height) {
+        CGFloat tmp = bounds.size.width;
+        bounds.size.width = bounds.size.height;
+        bounds.size.height = tmp;
+    }
+    return bounds;
+}
 
 static void SetupMenu(void) {
-    [[MenuController shared] setup];
+    if (g_win) return;
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (g_win) return;
+
+        CGRect bounds = CurrentLandscapeBounds();
+        g_win = [[PassthroughWindow alloc] initWithFrame:bounds];
+        g_win.windowLevel = UIWindowLevelAlert + 100;
+        g_win.backgroundColor = [UIColor clearColor];
+
+        TweakRootVC *rootVC = [[TweakRootVC alloc] init];
+        rootVC.view.frame = bounds;
+        rootVC.view.backgroundColor = [UIColor clearColor];
+        g_win.rootViewController = rootVC;
+
+        if (!g_menuTarget) {
+            g_menuTarget = [[MenuActionTarget alloc] init];
+        }
+
+        UIView *panel = [[UIView alloc] initWithFrame:CGRectMake(80, 70, 220, 140)];
+        panel.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.75];
+        panel.layer.cornerRadius = 10.0;
+        panel.hidden = YES;
+        [rootVC.view addSubview:panel];
+        g_menuTarget.panelView = panel;
+
+        UIButton *fab = [UIButton buttonWithType:UIButtonTypeSystem];
+        fab.frame = CGRectMake(20, 70, 44, 44);
+        fab.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.7];
+        [fab setTitle:@"M" forState:UIControlStateNormal];
+        [fab setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+        fab.layer.cornerRadius = 22.0;
+        [fab addTarget:g_menuTarget action:@selector(onFabTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [rootVC.view addSubview:fab];
+
+        // Không gọi makeKeyAndVisible để tránh chiếm keyWindow và làm lệch hướng xoay của game
+        g_win.hidden = NO;
+    });
 }
+#endif
 
 // ==========================================
-// 4. KHỞI TẠO
+// 4. CONSTRUCTOR
 // ==========================================
 %ctor {
-    @autoreleasepool {
-#if ENABLE_UNLINK_DYLIB
-        unlink_our_dylib();
+#if ENABLE_UNLINK_SELF
+    unlink_our_dylib();
 #endif
 
-        void *ptrace_sym = dlsym(RTLD_DEFAULT, "ptrace");
-        if (ptrace_sym) MSHookFunction(ptrace_sym, (void *)hook_ptrace, (void **)&orig_ptrace);
+#if ENABLE_PTRACE_HOOK
+    MSHookFunction((void *)ptrace, (void *)hook_ptrace, (void **)&orig_ptrace);
+#endif
 
-        void *sysctl_sym = dlsym(RTLD_DEFAULT, "sysctl");
-        if (sysctl_sym) MSHookFunction(sysctl_sym, (void *)hook_sysctl, (void **)&orig_sysctl);
+#if ENABLE_SYSCTL_HOOK
+    MSHookFunction((void *)sysctl, (void *)hook_sysctl, (void **)&orig_sysctl);
+#endif
 
 #if ENABLE_DYLD_COUNT_HOOK
-        void *dyld_count = dlsym(RTLD_DEFAULT, "_dyld_image_count");
-        if (dyld_count) MSHookFunction(dyld_count, (void *)hook_dyld_image_count, (void **)&orig_dyld_image_count);
+    MSHookFunction((void *)_dyld_image_count, (void *)hook_dyld_image_count, (void **)&orig_dyld_image_count);
 #endif
 
-        void *dyld_name = dlsym(RTLD_DEFAULT, "_dyld_get_image_name");
-        if (dyld_name) MSHookFunction(dyld_name, (void *)hook_dyld_get_image_name, (void **)&orig_dyld_get_image_name);
+#if ENABLE_DYLD_NAME_HOOK
+    MSHookFunction((void *)_dyld_get_image_name, (void *)hook_dyld_get_image_name, (void **)&orig_dyld_get_image_name);
+#endif
 
 #if ENABLE_STRSTR_HOOK
-        void *strstr_sym = dlsym(RTLD_DEFAULT, "strstr");
-        if (strstr_sym) MSHookFunction(strstr_sym, (void *)hook_strstr, (void **)&orig_strstr);
+    MSHookFunction((void *)strstr, (void *)hook_strstr, (void **)&orig_strstr);
 #endif
 
 #if ENABLE_HASH_HOOKS
-        void *md5_sym = dlsym(RTLD_DEFAULT, "CC_MD5");
-        if (md5_sym) MSHookFunction(md5_sym, (void *)hook_CC_MD5, (void **)&orig_CC_MD5);
-
-        void *sha256_sym = dlsym(RTLD_DEFAULT, "CC_SHA256");
-        if (sha256_sym) MSHookFunction(sha256_sym, (void *)hook_CC_SHA256, (void **)&orig_CC_SHA256);
+    MSHookFunction((void *)CC_MD5, (void *)hook_CC_MD5, (void **)&orig_CC_MD5);
+    MSHookFunction((void *)CC_SHA256, (void *)hook_CC_SHA256, (void **)&orig_CC_SHA256);
 #endif
 
 #if ENABLE_OPEN_HOOK
-        void *open_sym = dlsym(RTLD_DEFAULT, "open");
-        if (open_sym) MSHookFunction(open_sym, (void *)hook_open, (void **)&orig_open);
+    MSHookFunction((void *)open, (void *)hook_open, (void **)&orig_open);
 #endif
 
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            SetupMenu();
-        });
-    }
+#if ENABLE_MENU_OVERLAY
+    SetupMenu();
+#endif
 }
