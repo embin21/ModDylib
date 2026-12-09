@@ -14,10 +14,13 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Setup Theos, SDK & iOS Toolchain (Linux)
-        uses: Randomblock1/theos-action@v1.0.3
+      - name: Setup Theos & SDK
+        uses: Randomblock1/theos-action@v1
         with:
-          sdk-version: "16.5"
+          theos-dir: "theos"
+          theos-src: "https://github.com/theos/theos"
+          theos-sdks: "https://github.com/theos/sdks"
+          theos-sdks-branch: "master"
 
       - name: Install ldid (Linux x86_64)
         run: |
@@ -29,6 +32,7 @@ jobs:
 
       - name: Build arm64 dylib
         env:
+          THEOS: ${{ github.workspace }}/theos
           THEOS_DEVICE_IP: 127.0.0.1
         run: |
           make clean
