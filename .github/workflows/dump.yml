@@ -39,11 +39,7 @@ jobs:
           mkdir -p dumper
           unzip -q dumper.zip -d dumper
           DUMPER_DLL="$(find dumper -type f -iname "Il2CppDumper.dll" -print -quit)"
-          if [ -z "$DUMPER_DLL" ]; then
-            echo "::error::Il2CppDumper.dll was not found in dumper.zip"
-            find dumper -maxdepth 4 -ls
-            exit 1
-          fi
+          test -n "$DUMPER_DLL"
           printf '%s\n' "$DUMPER_DLL" > dumper-path.txt
           echo "Using dumper: $DUMPER_DLL"
 
@@ -55,7 +51,33 @@ jobs:
           DUMPER_DLL="$(cat dumper-path.txt)"
           DUMPER_DIR="$(dirname "$DUMPER_DLL")"
 
-          # Bật ForceIl2CppVersion nếu config.json tồn tại để tránh dừng chờ nhập tay
           if [ -f "$DUMPER_DIR/config.json" ] && command -v jq >/dev/null 2>&1; then
             tmp_cfg="$(mktemp)"
-            jq '.ForceIl2CppVersion = true' "$DUMPER_DIR/config.json" > "$tmp_cfg" && mv "$tmp_cfg"
+            jq '.ForceIl2CppVersion = true' "$DUMPER_DIR/config.json" > "$tmp_cfg" && mv "$tmp_cfg" "$DUMPER_DIR/config.json" || true
+          fi
+
+          set +e
+          timeout 180s dotnet "$DUMPER_DLL" crossfirelegends global-metadata.dat ./output < /dev/null 2>&1 | tee dumper.log
+          CODE=${PIPESTATUS[0]}
+          set -e
+
+          echo "Il2CppDumper exit code: $CODE"
+
+          if ! find output -type f -print -quit | grep -q .; then
+            echo "::error::Il2CppDumper exited with code $CODE and produced no output files."
+            echo "--- Last 100 lines of dumper.log ---"
+            tail -n 100 dumper.log || true
+            exit 1
+          fi
+
+          echo "--- OUTPUT FILES ---"
+          find output -maxdepth 3 -type f -printf '%p (%s bytes)\n'
+
+      - name: Upload Result
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dump-Result
+          path: |
+            output/
+            dumper.log
+          if-no-files-found: error
