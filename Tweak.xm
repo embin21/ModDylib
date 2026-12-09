@@ -215,6 +215,9 @@ static int hook_open(const char *path, int oflag, ...) {
 
 static PassthroughWindow *g_win = nil;
 static MenuActionTarget *g_menuTarget = nil;
+static UIButton *g_fabBtn = nil;
+static UIView *g_panelView = nil;
+static BOOL g_sceneAttached = NO;
 
 static CGRect CurrentLandscapeBounds(void) {
     CGRect bounds = [UIScreen mainScreen].bounds;
@@ -226,65 +229,112 @@ static CGRect CurrentLandscapeBounds(void) {
     return bounds;
 }
 
-static void SetupMenu(void) {
-    if (g_win) return;
+static void LayoutMenuSubviews(CGRect bounds) {
+    CGFloat fabSize = 48.0;
+    if (g_fabBtn) {
+        g_fabBtn.frame = CGRectMake(
+            (bounds.size.width - fabSize) * 0.5,
+            (bounds.size.height - fabSize) * 0.5,
+            fabSize,
+            fabSize
+        );
+        g_fabBtn.layer.cornerRadius = fabSize * 0.5;
+    }
 
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        CGRect bounds = CurrentLandscapeBounds();
+    if (g_panelView) {
+        CGFloat panelW = 240.0;
+        CGFloat panelH = 150.0;
+        g_panelView.frame = CGRectMake(
+            (bounds.size.width - panelW) * 0.5,
+            (bounds.size.height - panelH) * 0.5 + 95.0,
+            panelW,
+            panelH
+        );
+    }
+}
 
-        if (!g_win) {
-            g_win = [[PassthroughWindow alloc] initWithFrame:bounds];
-            g_win.backgroundColor = [UIColor clearColor];
+static void TryAttachOrShowMenu(NSInteger attempt, NSInteger maxAttempts) {
+    CGRect bounds = CurrentLandscapeBounds();
 
-            TweakRootVC *rootVC = [[TweakRootVC alloc] init];
-            rootVC.view.frame = bounds;
-            rootVC.view.backgroundColor = [UIColor clearColor];
-            g_win.rootViewController = rootVC;
+    if (!g_win) {
+        g_win = [[PassthroughWindow alloc] initWithFrame:bounds];
+        g_win.backgroundColor = [UIColor clearColor];
 
-            if (!g_menuTarget) {
-                g_menuTarget = [[MenuActionTarget alloc] init];
-            }
+        TweakRootVC *rootVC = [[TweakRootVC alloc] init];
+        rootVC.view.frame = bounds;
+        rootVC.view.backgroundColor = [UIColor clearColor];
+        g_win.rootViewController = rootVC;
 
-            UIView *panel = [[UIView alloc] initWithFrame:CGRectMake(80, 70, 220, 140)];
-            panel.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.75];
-            panel.layer.cornerRadius = 10.0;
-            panel.hidden = YES;
-            [rootVC.view addSubview:panel];
-            g_menuTarget.panelView = panel;
-
-            UIButton *fab = [UIButton buttonWithType:UIButtonTypeSystem];
-            fab.frame = CGRectMake(20, 70, 44, 44);
-            fab.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.7];
-            [fab setTitle:@"EMPTY" forState:UIControlStateNormal];
-            [fab setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-            fab.layer.cornerRadius = 22.0;
-            [fab addTarget:g_menuTarget action:@selector(onFabTapped:) forControlEvents:UIControlEventTouchUpInside];
-            [rootVC.view addSubview:fab];
+        if (!g_menuTarget) {
+            g_menuTarget = [[MenuActionTarget alloc] init];
         }
 
-        if (@available(iOS 13.0, *)) {
-            UIWindowScene *activeScene = nil;
-            for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
-                if ([scene isKindOfClass:[UIWindowScene class]]) {
-                    UIWindowScene *ws = (UIWindowScene *)scene;
-                    if (ws.activationState == UISceneActivationStateForegroundActive) {
-                        activeScene = ws;
-                        break;
-                    }
-                    if (!activeScene) {
-                        activeScene = ws;
-                    }
+        UIView *panel = [[UIView alloc] initWithFrame:CGRectZero];
+        panel.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.8];
+        panel.layer.cornerRadius = 12.0;
+        panel.hidden = YES;
+        [rootVC.view addSubview:panel];
+        g_panelView = panel;
+        g_menuTarget.panelView = panel;
+
+        UIButton *fab = [UIButton buttonWithType:UIButtonTypeSystem];
+        fab.backgroundColor = [[UIColor redColor] colorWithAlphaComponent:0.85];
+        [fab setTitle:@"EMPTY" forState:UIControlStateNormal];
+        [fab setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+        fab.titleLabel.font = [UIFont boldSystemFontOfSize:18.0];
+        [fab addTarget:g_menuTarget action:@selector(onFabTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [rootVC.view addSubview:fab];
+        g_fabBtn = fab;
+    }
+
+    BOOL foundActiveScene = NO;
+    if (@available(iOS 13.0, *)) {
+        UIWindowScene *targetScene = nil;
+        for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+            if ([scene isKindOfClass:[UIWindowScene class]]) {
+                UIWindowScene *ws = (UIWindowScene *)scene;
+                if (ws.activationState == UISceneActivationStateForegroundActive) {
+                    targetScene = ws;
+                    foundActiveScene = YES;
+                    break;
+                }
+                if (!targetScene) {
+                    targetScene = ws;
                 }
             }
-            if (activeScene && g_win.windowScene != activeScene) {
-                g_win.windowScene = activeScene;
-            }
         }
+        if (targetScene && g_win.windowScene != targetScene) {
+            g_win.windowScene = targetScene;
+            g_sceneAttached = YES;
+        } else if (targetScene) {
+            g_sceneAttached = YES;
+        }
+    } else {
+        foundActiveScene = YES;
+        g_sceneAttached = YES;
+    }
 
-        g_win.frame = bounds;
-        g_win.rootViewController.view.frame = bounds;
-        g_win.windowLevel = UIWindowLevelAlert + 1000;
-        g_win.hidden = NO;
+    g_win.frame = bounds;
+    g_win.rootViewController.view.frame = bounds;
+    LayoutMenuSubviews(bounds);
+    g_win.windowLevel = UIWindowLevelAlert + 1000;
+    g_win.hidden = NO;
+
+    if ((!foundActiveScene || !g_sceneAttached) && attempt < maxAttempts) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            TryAttachOrShowMenu(attempt + 1, maxAttempts);
+        });
+    } else if (attempt < 5) {
+        // Re-assert visibility a few times right after scene appears in case Unity resets windows on scene load
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            TryAttachOrShowMenu(attempt + 1, maxAttempts);
+        });
+    }
+}
+
+static void SetupMenu(void) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        TryAttachOrShowMenu(1, 15);
     });
 }
 #endif
