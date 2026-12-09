@@ -229,39 +229,61 @@ static CGRect CurrentLandscapeBounds(void) {
 static void SetupMenu(void) {
     if (g_win) return;
 
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (g_win) return;
-
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         CGRect bounds = CurrentLandscapeBounds();
-        g_win = [[PassthroughWindow alloc] initWithFrame:bounds];
-        g_win.windowLevel = UIWindowLevelAlert + 100;
-        g_win.backgroundColor = [UIColor clearColor];
 
-        TweakRootVC *rootVC = [[TweakRootVC alloc] init];
-        rootVC.view.frame = bounds;
-        rootVC.view.backgroundColor = [UIColor clearColor];
-        g_win.rootViewController = rootVC;
+        if (!g_win) {
+            g_win = [[PassthroughWindow alloc] initWithFrame:bounds];
+            g_win.backgroundColor = [UIColor clearColor];
 
-        if (!g_menuTarget) {
-            g_menuTarget = [[MenuActionTarget alloc] init];
+            TweakRootVC *rootVC = [[TweakRootVC alloc] init];
+            rootVC.view.frame = bounds;
+            rootVC.view.backgroundColor = [UIColor clearColor];
+            g_win.rootViewController = rootVC;
+
+            if (!g_menuTarget) {
+                g_menuTarget = [[MenuActionTarget alloc] init];
+            }
+
+            UIView *panel = [[UIView alloc] initWithFrame:CGRectMake(80, 70, 220, 140)];
+            panel.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.75];
+            panel.layer.cornerRadius = 10.0;
+            panel.hidden = YES;
+            [rootVC.view addSubview:panel];
+            g_menuTarget.panelView = panel;
+
+            UIButton *fab = [UIButton buttonWithType:UIButtonTypeSystem];
+            fab.frame = CGRectMake(20, 70, 44, 44);
+            fab.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.7];
+            [fab setTitle:@"EMPTY" forState:UIControlStateNormal];
+            [fab setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+            fab.layer.cornerRadius = 22.0;
+            [fab addTarget:g_menuTarget action:@selector(onFabTapped:) forControlEvents:UIControlEventTouchUpInside];
+            [rootVC.view addSubview:fab];
         }
 
-        UIView *panel = [[UIView alloc] initWithFrame:CGRectMake(80, 70, 220, 140)];
-        panel.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.75];
-        panel.layer.cornerRadius = 10.0;
-        panel.hidden = YES;
-        [rootVC.view addSubview:panel];
-        g_menuTarget.panelView = panel;
+        if (@available(iOS 13.0, *)) {
+            UIWindowScene *activeScene = nil;
+            for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+                if ([scene isKindOfClass:[UIWindowScene class]]) {
+                    UIWindowScene *ws = (UIWindowScene *)scene;
+                    if (ws.activationState == UISceneActivationStateForegroundActive) {
+                        activeScene = ws;
+                        break;
+                    }
+                    if (!activeScene) {
+                        activeScene = ws;
+                    }
+                }
+            }
+            if (activeScene && g_win.windowScene != activeScene) {
+                g_win.windowScene = activeScene;
+            }
+        }
 
-        UIButton *fab = [UIButton buttonWithType:UIButtonTypeSystem];
-        fab.frame = CGRectMake(20, 70, 44, 44);
-        fab.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.7];
-        [fab setTitle:@"M" forState:UIControlStateNormal];
-        [fab setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-        fab.layer.cornerRadius = 22.0;
-        [fab addTarget:g_menuTarget action:@selector(onFabTapped:) forControlEvents:UIControlEventTouchUpInside];
-        [rootVC.view addSubview:fab];
-
+        g_win.frame = bounds;
+        g_win.rootViewController.view.frame = bounds;
+        g_win.windowLevel = UIWindowLevelAlert + 1000;
         g_win.hidden = NO;
     });
 }
