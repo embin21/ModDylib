@@ -11,29 +11,28 @@ jobs:
       - name: Install System Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y make git curl unzip xz-utils libssl-dev libxml2-dev libbz2-dev liblzma-dev fakeroot dpkg
-          # Tải ldid trực tiếp
+          sudo apt-get install -y make git curl wget unzip xz-utils libssl-dev libxml2-dev libbz2-dev liblzma-dev fakeroot dpkg
+          # Tải ldid
           curl -L -f -o /usr/local/bin/ldid https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64
           chmod +x /usr/local/bin/ldid
 
-      - name: Setup Theos (Bulletproof Version)
+      - name: Setup Theos (Bulletproof)
         run: |
           export THEOS=$GITHUB_WORKSPACE/theos
           rm -rf $THEOS
           
-          # 1. Clone Theos (Bắt buộc phải có --recursive để tải thư viện lõi)
+          # 1. Clone Theos (Bắt buộc có --recursive)
           git clone --recursive --depth 1 https://github.com/theos/theos.git $THEOS
           
           # 2. Clone SDKs
           rm -rf $THEOS/sdks
           git clone --depth 1 https://github.com/theos/sdks.git $THEOS/sdks
           
-          # 3. Tải Toolchain (Dùng curl với cờ -f để tự động báo lỗi nếu link chết)
+          # 3. Tải Toolchain (Đã cập nhật link chuẩn 2024)
           mkdir -p $THEOS/toolchain/linux/iphone
-          echo "Downloading Toolchain..."
-          TOOLCHAIN_URL="https://github.com/theos/toolchain/releases/download/linux-20221113/toolchain_linux_x86_64.tar.xz"
+          TOOLCHAIN_URL="https://github.com/theos/toolchain/releases/download/linux-20240224/swift-5.8-ubuntu22.04.tar.xz"
+          echo "Downloading Toolchain from: $TOOLCHAIN_URL"
           
-          # Tải file. Nếu lỗi mạng, cờ -f sẽ giúp dừng lại ngay để không tạo ra file HTML rác.
           curl -L -f --retry 3 -o toolchain.tar.xz "$TOOLCHAIN_URL"
           
           # Giải nén
