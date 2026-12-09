@@ -2,7 +2,6 @@
 #import <UIKit/UIKit.h>
 #import <substrate.h>
 #import <sys/sysctl.h>
-//#import <sys/ptrace.h>
 #import <dlfcn.h>
 #import <string.h>
 #import <mach-o/dyld.h>
@@ -85,4 +84,141 @@ static int hook_sysctl(int *name, u_int namelen, void *oldp, size_t *oldlenp, vo
 
 #if ENABLE_DYLD_COUNT_HOOK
 static uint32_t (*orig_dyld_image_count)(void);
-static uint32_t hook_dyld
+static uint32_t hook_dyld_image_count(void) {
+    uint32_t c = orig_dyld_image_count();
+    return c > 0 ? (c - 1) : 0;
+}
+#endif
+
+#if ENABLE_DYLD_NAME_HOOK
+static const char* (*orig_dyld_get_image_name)(uint32_t);
+static const char* hook_dyld_get_image_name(uint32_t image_index) {
+    const char *name = orig_dyld_get_image_name(image_index);
+    if (name && (strstr(name, "CFLBypass") || strstr(name, "Substrate") || strstr(name, "ElleKit") || strstr(name, "substitute"))) {
+        return "/usr/lib/system/libsystem_kernel.dylib";
+    }
+    return name;
+}
+#endif
+
+#if ENABLE_STRSTR_HOOK
+static char* (*orig_strstr)(const char *, const char *);
+static char* hook_strstr(const char *haystack, const char *needle) {
+    if (!orig_strstr) return NULL;
+    if (haystack && needle && (
+        strcasestr(needle, "substrate") != NULL ||
+        strcasestr(needle, "cflbypass") != NULL ||
+        strcasestr(needle, "frida") != NULL ||
+        strcasestr(needle, "cydia") != NULL)) {
+        return NULL;
+    }
+    return orig_strstr(haystack, needle);
+}
+#endif
+
+// ==========================================
+// 2. HASH & FILE ACCESS HOOKS
+// ==========================================
+#if ENABLE_HASH_HOOKS
+static unsigned char* (*orig_CC_MD5)(const void *data, CC_LONG len, unsigned char *md);
+static unsigned char* hook_CC_MD5(const void *data, CC_LONG len, unsigned char *md) {
+    if (md) memset(md, 0, CC_MD5_DIGEST_LENGTH);
+    return md;
+}
+
+static unsigned char* (*orig_CC_SHA256)(const void *data, CC_LONG len, unsigned char *md);
+static unsigned char* hook_CC_SHA256(const void *data, CC_LONG len, unsigned char *md) {
+    if (md) memset(md, 0, CC_SHA256_DIGEST_LENGTH);
+    return md;
+}
+#endif
+
+#if ENABLE_OPEN_HOOK
+static int (*orig_open)(const char *path, int oflag, ...);
+static int hook_open(const char *path, int oflag, ...) {
+    if (path && (strstr(path, ".app/crossfirelegends") || strstr(path, ".app/CFL") || strstr(path, ".app/CrossFire"))) {
+        return -1;
+    }
+    if (oflag & O_CREAT) {
+        va_list args;
+        va_start(args, oflag);
+        mode_t mode = (mode_t)va_arg(args, int);
+        va_end(args);
+        return orig_open(path, oflag, mode);
+    }
+    return orig_open(path, oflag);
+}
+#endif
+
+// ==========================================
+// 3. ORIENTATION & PASSTHROUGH MENU OVERLAY
+// ==========================================
+#if ENABLE_MENU_OVERLAY
+@interface TweakRootVC : UIViewController
+@end
+
+@implementation TweakRootVC
+- (BOOL)shouldAutorotate {
+    return YES;
+}
+
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    return UIInterfaceOrientationMaskLandscape;
+}
+
+- (UIInterfaceOrientation)preferredInterfaceOrientationForPresentation {
+    return UIInterfaceOrientationLandscapeRight;
+}
+@end
+
+@interface PassthroughWindow : UIWindow
+@end
+
+@implementation PassthroughWindow
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    if (hit == self || hit == self.rootViewController.view) {
+        return nil;
+    }
+    return hit;
+}
+@end
+
+@interface MenuActionTarget : NSObject
+@property (nonatomic, strong) UIView *panelView;
+- (void)onFabTapped:(UIButton *)sender;
+@end
+
+@implementation MenuActionTarget
+- (void)onFabTapped:(UIButton *)sender {
+    if (!self.panelView) return;
+    self.panelView.hidden = !self.panelView.hidden;
+}
+@end
+
+static PassthroughWindow *g_win = nil;
+static MenuActionTarget *g_menuTarget = nil;
+
+static CGRect CurrentLandscapeBounds(void) {
+    CGRect bounds = [UIScreen mainScreen].bounds;
+    if (bounds.size.width < bounds.size.height) {
+        CGFloat tmp = bounds.size.width;
+        bounds.size.width = bounds.size.height;
+        bounds.size.height = tmp;
+    }
+    return bounds;
+}
+
+static void SetupMenu(void) {
+    if (g_win) return;
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (g_win) return;
+
+        CGRect bounds = CurrentLandscapeBounds();
+        g_win = [[PassthroughWindow alloc] initWithFrame:bounds];
+        g_win.windowLevel = UIWindowLevelAlert + 100;
+        g_win.backgroundColor = [UIColor clearColor];
+
+        TweakRootVC *rootVC = [[TweakRootVC alloc] init];
+        rootVC.
