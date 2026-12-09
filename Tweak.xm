@@ -221,4 +221,73 @@ static void SetupMenu(void) {
         g_win.backgroundColor = [UIColor clearColor];
 
         TweakRootVC *rootVC = [[TweakRootVC alloc] init];
-        rootVC.
+        rootVC.view.frame = bounds;
+        rootVC.view.backgroundColor = [UIColor clearColor];
+        g_win.rootViewController = rootVC;
+
+        if (!g_menuTarget) {
+            g_menuTarget = [[MenuActionTarget alloc] init];
+        }
+
+        UIView *panel = [[UIView alloc] initWithFrame:CGRectMake(80, 70, 220, 140)];
+        panel.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.75];
+        panel.layer.cornerRadius = 10.0;
+        panel.hidden = YES;
+        [rootVC.view addSubview:panel];
+        g_menuTarget.panelView = panel;
+
+        UIButton *fab = [UIButton buttonWithType:UIButtonTypeSystem];
+        fab.frame = CGRectMake(20, 70, 44, 44);
+        fab.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.7];
+        [fab setTitle:@"M" forState:UIControlStateNormal];
+        [fab setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+        fab.layer.cornerRadius = 22.0;
+        [fab addTarget:g_menuTarget action:@selector(onFabTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [rootVC.view addSubview:fab];
+
+        g_win.hidden = NO;
+    });
+}
+#endif
+
+// ==========================================
+// 4. CONSTRUCTOR
+// ==========================================
+%ctor {
+#if ENABLE_UNLINK_SELF
+    unlink_our_dylib();
+#endif
+
+#if ENABLE_PTRACE_HOOK
+    MSHookFunction((void *)ptrace, (void *)hook_ptrace, (void **)&orig_ptrace);
+#endif
+
+#if ENABLE_SYSCTL_HOOK
+    MSHookFunction((void *)sysctl, (void *)hook_sysctl, (void **)&orig_sysctl);
+#endif
+
+#if ENABLE_DYLD_COUNT_HOOK
+    MSHookFunction((void *)_dyld_image_count, (void *)hook_dyld_image_count, (void **)&orig_dyld_image_count);
+#endif
+
+#if ENABLE_DYLD_NAME_HOOK
+    MSHookFunction((void *)_dyld_get_image_name, (void *)hook_dyld_get_image_name, (void **)&orig_dyld_get_image_name);
+#endif
+
+#if ENABLE_STRSTR_HOOK
+    MSHookFunction((void *)strstr, (void *)hook_strstr, (void **)&orig_strstr);
+#endif
+
+#if ENABLE_HASH_HOOKS
+    MSHookFunction((void *)CC_MD5, (void *)hook_CC_MD5, (void **)&orig_CC_MD5);
+    MSHookFunction((void *)CC_SHA256, (void *)hook_CC_SHA256, (void **)&orig_CC_SHA256);
+#endif
+
+#if ENABLE_OPEN_HOOK
+    MSHookFunction((void *)open, (void *)hook_open, (void **)&orig_open);
+#endif
+
+#if ENABLE_MENU_OVERLAY
+    SetupMenu();
+#endif
+}
