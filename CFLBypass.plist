@@ -1,5 +1,0 @@
-{
-    Filter = {
-        Bundles = ( "com.vnggames.cfl.crossfirelegends" );
-    };
-}
