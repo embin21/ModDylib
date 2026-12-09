@@ -40,7 +40,7 @@ jobs:
         run: |
           git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
 
-      - name: Setup iOS SDK (Cách 1)
+      - name: Setup iOS SDK
         run: |
           mkdir -p "$HOME/theos/sdks"
           git clone --depth 1 https://github.com/theos/sdks.git /tmp/theos-sdks
@@ -50,11 +50,11 @@ jobs:
 
       - name: Build arm64 dylib
         env:
-          THEOS: ${{ runner.env.HOME }}/theos
           THEOS_DEVICE_IP: 127.0.0.1
         run: |
-          make clean
-          make -j$(nproc)
+          export THEOS="$HOME/theos"
+          make clean THEOS="$THEOS"
+          make -j$(nproc) THEOS="$THEOS"
 
       - name: Export artifact
         run: |
