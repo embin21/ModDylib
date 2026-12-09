@@ -9,12 +9,12 @@
 #import <mach-o/loader.h>
 #import <CommonCrypto/CommonCrypto.h>
 
-// Bật = 1 để test từng đoạn dễ văng khi tìm trận; Tắt = 0 để giữ ổn định lúc ghép trận
+// Bật = 1 để test từng đoạn; Tắt = 0 để giữ ổn định khi tìm trận
 #define ENABLE_HASH_HOOKS       0
-#define ENABLE_OPEN_HOOK       0
-#define ENABLE_STRSTR_HOOK     0
-#define ENABLE_DYLD_COUNT_HOOK 0
-#define ENABLE_UNLINK_DYLIB    0
+#define ENABLE_OPEN_HOOK        0
+#define ENABLE_STRSTR_HOOK      0
+#define ENABLE_DYLD_COUNT_HOOK  0
+#define ENABLE_UNLINK_DYLIB     0
 
 // ==========================================
 // 1. BYPASS KHỞI TẠO & ẨN MODULE
@@ -252,4 +252,32 @@ static void SetupMenu(void) {
 
 #if ENABLE_DYLD_COUNT_HOOK
         void *dyld_count = dlsym(RTLD_DEFAULT, "_dyld_image_count");
-        if (dyld_count) M
+        if (dyld_count) MSHookFunction(dyld_count, (void *)hook_dyld_image_count, (void **)&orig_dyld_image_count);
+#endif
+
+        void *dyld_name = dlsym(RTLD_DEFAULT, "_dyld_get_image_name");
+        if (dyld_name) MSHookFunction(dyld_name, (void *)hook_dyld_get_image_name, (void **)&orig_dyld_get_image_name);
+
+#if ENABLE_STRSTR_HOOK
+        void *strstr_sym = dlsym(RTLD_DEFAULT, "strstr");
+        if (strstr_sym) MSHookFunction(strstr_sym, (void *)hook_strstr, (void **)&orig_strstr);
+#endif
+
+#if ENABLE_HASH_HOOKS
+        void *md5_sym = dlsym(RTLD_DEFAULT, "CC_MD5");
+        if (md5_sym) MSHookFunction(md5_sym, (void *)hook_CC_MD5, (void **)&orig_CC_MD5);
+
+        void *sha256_sym = dlsym(RTLD_DEFAULT, "CC_SHA256");
+        if (sha256_sym) MSHookFunction(sha256_sym, (void *)hook_CC_SHA256, (void **)&orig_CC_SHA256);
+#endif
+
+#if ENABLE_OPEN_HOOK
+        void *open_sym = dlsym(RTLD_DEFAULT, "open");
+        if (open_sym) MSHookFunction(open_sym, (void *)hook_open, (void **)&orig_open);
+#endif
+
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            SetupMenu();
+        });
+    }
+}
