@@ -5,6 +5,9 @@ jobs:
   dump:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+
       - name: Download Files
         run: |
           set -euo pipefail
@@ -14,7 +17,16 @@ jobs:
           test -s crossfirelegends
           test -s global-metadata.dat
           test -s dumper.zip
+
+      - name: Inspect Downloaded Files
+        run: |
+          set -euo pipefail
+          ls -lh crossfirelegends global-metadata.dat dumper.zip
+          echo "--- Metadata header (first 64 bytes) ---"
+          head -c 64 global-metadata.dat | xxd || true
+          echo "--- Binary info ---"
           file crossfirelegends || true
+          otool -l crossfirelegends 2>/dev/null | grep -E "name |cryptid" || true
 
       - name: Setup .NET Runtime
         uses: actions/setup-dotnet@v4
@@ -24,35 +36,26 @@ jobs:
       - name: Setup Dumper
         run: |
           set -euo pipefail
+          mkdir -p dumper
           unzip -q dumper.zip -d dumper
           DUMPER_DLL="$(find dumper -type f -iname "Il2CppDumper.dll" -print -quit)"
           if [ -z "$DUMPER_DLL" ]; then
             echo "::error::Il2CppDumper.dll was not found in dumper.zip"
-            find dumper -maxdepth 3 -ls
+            find dumper -maxdepth 4 -ls
             exit 1
           fi
           printf '%s\n' "$DUMPER_DLL" > dumper-path.txt
+          echo "Using dumper: $DUMPER_DLL"
 
       - name: Run Dumper
         run: |
-          set -euo pipefail
+          set -u
+          rm -rf output
           mkdir -p output
           DUMPER_DLL="$(cat dumper-path.txt)"
-          # Dùng crossfirelegends thay vì UnityFramework; tăng timeout lên 120s
-          timeout 120s dotnet "$DUMPER_DLL" crossfirelegends global-metadata.dat ./output < /dev/null || {
-            code=$?
-            echo "::warning::Il2CppDumper exited with code $code"
-          }
-          if ! find output -type f -print -quit | grep -q .; then
-            echo "::error::The dumper exited without producing output files."
-            exit 1
-          fi
-          echo "--- OUTPUT FILES ---"
-          find output -maxdepth 2 -type f -printf '%p (%s bytes)\n'
+          DUMPER_DIR="$(dirname "$DUMPER_DLL")"
 
-      - name: Upload Result
-        uses: actions/upload-artifact@v4
-        with:
-          name: Dump-Result
-          path: output/
-          if-no-files-found: error
+          # Bật ForceIl2CppVersion nếu config.json tồn tại để tránh dừng chờ nhập tay
+          if [ -f "$DUMPER_DIR/config.json" ] && command -v jq >/dev/null 2>&1; then
+            tmp_cfg="$(mktemp)"
+            jq '.ForceIl2CppVersion = true' "$DUMPER_DIR/config.json" > "$tmp_cfg" && mv "$tmp_cfg"
