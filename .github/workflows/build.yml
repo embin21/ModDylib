@@ -27,6 +27,7 @@ jobs:
             curl \
             unzip \
             xz-utils \
+            zstd \
             libplist-dev \
             libssl-dev
 
@@ -47,6 +48,36 @@ jobs:
           cp -R /tmp/theos-sdks/*.sdk "$HOME/theos/sdks/" 2>/dev/null || true
           find "$HOME/theos/sdks" -maxdepth 3 -name "*.sdk"
           test -n "$(find "$HOME/theos/sdks" -maxdepth 3 -name "*.sdk")"
+
+      - name: Setup iOS Toolchain (Linux)
+        env:
+          IOS_TOOLCHAIN_URL: ${{ secrets.IOS_TOOLCHAIN_URL }}
+        run: |
+          mkdir -p "$HOME/theos/toolchain/linux/iphone/bin"
+
+          if [ -n "$IOS_TOOLCHAIN_URL" ]; then
+            curl -fsSL "$IOS_TOOLCHAIN_URL" -o /tmp/toolchain.archive
+            case "$IOS_TOOLCHAIN_URL" in
+              *.zip) unzip -q /tmp/toolchain.archive -d /tmp/tc_extract ;;
+              *.tar.zst) mkdir -p /tmp/tc_extract && tar --zstd -xf /tmp/toolchain.archive -C /tmp/tc_extract ;;
+              *) mkdir -p /tmp/tc_extract && tar -xf /tmp/toolchain.archive -C /tmp/tc_extract ;;
+            esac
+            TC_BIN_DIR=$(find /tmp/tc_extract -type f -name "clang++" | head -n 1 | xargs -r dirname)
+            if [ -n "$TC_BIN_DIR" ]; then
+              cp -R "$TC_BIN_DIR"/* "$HOME/theos/toolchain/linux/iphone/bin/"
+              TC_ROOT=$(dirname "$TC_BIN_DIR")
+              cp -R "$TC_ROOT"/* "$HOME/theos/toolchain/linux/iphone/" 2>/dev/null || true
+            fi
+          fi
+
+          if [ ! -x "$HOME/theos/toolchain/linux/iphone/bin/clang++" ]; then
+            ln -sf /usr/bin/clang "$HOME/theos/toolchain/linux/iphone/bin/clang"
+            ln -sf /usr/bin/clang++ "$HOME/theos/toolchain/linux/iphone/bin/clang++"
+            ln -sf /usr/bin/ld.lld "$HOME/theos/toolchain/linux/iphone/bin/ld"
+          fi
+
+          chmod +x "$HOME/theos/toolchain/linux/iphone/bin/"* || true
+          ls -la "$HOME/theos/toolchain/linux/iphone/bin"
 
       - name: Build arm64 dylib
         env:
