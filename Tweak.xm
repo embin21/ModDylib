@@ -36,7 +36,7 @@
 // ==========================================
 #if ENABLE_UNLINK_SELF
 static void unlink_our_dylib(void) {
-    const char *our_name = "CFLBypass.dylib";
+    const char *our_name = "KuboomBypass.dylib";
     uint32_t count = _dyld_image_count();
     for (uint32_t i = 0; i < count; i++) {
         const char *name = _dyld_get_image_name(i);
@@ -97,7 +97,7 @@ static uint32_t hook_dyld_image_count(void) {
 static const char* (*orig_dyld_get_image_name)(uint32_t);
 static const char* hook_dyld_get_image_name(uint32_t image_index) {
     const char *name = orig_dyld_get_image_name(image_index);
-    if (name && (strstr(name, "CFLBypass") || strstr(name, "Substrate") || strstr(name, "ElleKit") || strstr(name, "substitute"))) {
+    if (name && (strstr(name, "KuboomBypass") || strstr(name, "Substrate") || strstr(name, "ElleKit") || strstr(name, "substitute"))) {
         return "/usr/lib/system/libsystem_kernel.dylib";
     }
     return name;
@@ -123,7 +123,8 @@ static char* hook_strstr(const char *haystack, const char *needle) {
     if (!orig_strstr) return NULL;
     if (haystack && needle && (
         contains_ci(needle, "substrate") ||
-        contains_ci(needle, "cflbypass") ||
+        contains_ci(needle, "kuboombypass") ||
+        contains_ci(needle, "kuboom") ||
         contains_ci(needle, "frida") ||
         contains_ci(needle, "cydia"))) {
         return NULL;
@@ -152,7 +153,7 @@ static unsigned char* hook_CC_SHA256(const void *data, CC_LONG len, unsigned cha
 #if ENABLE_OPEN_HOOK
 static int (*orig_open)(const char *path, int oflag, ...);
 static int hook_open(const char *path, int oflag, ...) {
-    if (path && (strstr(path, ".app/crossfirelegends") || strstr(path, ".app/CFL") || strstr(path, ".app/CrossFire"))) {
+    if (path && (strstr(path, ".app/kuboom") || strstr(path, ".app/Kuboom") || strstr(path, ".app/KUBOOM"))) {
         return -1;
     }
     if (oflag & O_CREAT) {
