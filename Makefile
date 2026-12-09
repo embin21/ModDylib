@@ -3,7 +3,7 @@ ARCHS = arm64
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = CFLBypass
+TWEAK_NAME = Kuboom
 CFLBypass_FILES = Tweak.xm
 CFLBypass_CFLAGS = -fobjc-arc
 CFLBypass_FRAMEWORKS = UIKit Foundation
