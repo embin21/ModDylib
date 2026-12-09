@@ -8,10 +8,10 @@ jobs:
       - name: Download Files
         run: |
           set -euo pipefail
-          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/3liy8p" -o UnityFramework
+          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/3liy8p" \ -o crossfirelegends
           curl --fail --show-error --location --retry 5 "https://files.catbox.moe/gt4x6s.dat" -o global-metadata.dat
           curl --fail --show-error --location --retry 5 "https://files.catbox.moe/0x93o6.zip" -o dumper.zip
-          test -s UnityFramework
+          test -s crossfirelegends
           test -s global-metadata.dat
           test -s dumper.zip
 
