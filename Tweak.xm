@@ -279,7 +279,7 @@ static void TryAttachOrShowMenu(NSInteger attempt, NSInteger maxAttempts) {
 
         UIButton *fab = [UIButton buttonWithType:UIButtonTypeSystem];
         fab.backgroundColor = [[UIColor redColor] colorWithAlphaComponent:0.85];
-        [fab setTitle:@"EMPTY" forState:UIControlStateNormal];
+        [fab setTitle:@"E" forState:UIControlStateNormal];
         [fab setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
         fab.titleLabel.font = [UIFont boldSystemFontOfSize:18.0];
         [fab addTarget:g_menuTarget action:@selector(onFabTapped:) forControlEvents:UIControlEventTouchUpInside];
